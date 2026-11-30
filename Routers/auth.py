@@ -5,7 +5,14 @@ from sqlalchemy.orm import Session, joinedload
 from database import get_db
 from Models.user import User
 from Models.role import Role
-from Schemas.schemas import PatientSelfRegister, RefreshTokenRequest, UserCreate, UserLogin
+from Schemas.schemas import (
+    ForgotPasswordRequest,
+    PatientSelfRegister,
+    RefreshTokenRequest,
+    ResetPasswordRequest,
+    UserCreate,
+    UserLogin,
+)
 from hash import verify_password
 from jwt_token import (
     create_access_token,
@@ -89,6 +96,27 @@ def register(
 @router.post("/patient/register", status_code=201)
 def register_patient(data: PatientSelfRegister, db: Session = Depends(get_db)):
     return auth_service.register_patient_account(db, data)
+
+
+@router.post("/forgot-password")
+def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    from Services.hospital_admin_email_service import (
+        dispatch_admin_emails,
+        request_admin_password_reset,
+    )
+
+    request_admin_password_reset(db, str(data.email))
+    db.commit()
+    dispatch_admin_emails(db)
+    return {"message": "If an account exists for that email, a reset link is on its way."}
+
+
+@router.post("/reset-password")
+def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    from Services.hospital_admin_email_service import complete_admin_password_reset
+
+    complete_admin_password_reset(db, data.token, data.password)
+    return {"message": "Password updated. Sign in with the new password."}
 
 
 @router.post("/login")

@@ -21,6 +21,7 @@ from database import Base, SessionLocal, engine
 
 # Models registered for create_all / metadata (import side-effect)
 from Models import department, opd_billing, patient, role, user  # noqa: F401
+from Models.password_reset_token import PasswordResetToken  # noqa: F401
 from Models.audit_log import AuditLog  # noqa: F401
 from Models.lead import Lead, LeadActivity, ensure_activity_history_columns  # noqa: F401
 from Models.hospital_settings import HospitalSettings  # noqa: F401
@@ -167,6 +168,14 @@ def _renewal_loop() -> None:
         db = SessionLocal()
         try:
             generate_renewal_invoices(db)
+            from Services.hospital_admin_email_service import (
+                dispatch_admin_emails,
+                queue_subscription_lifecycle_emails,
+            )
+
+            queue_subscription_lifecycle_emails(db)
+            db.commit()
+            dispatch_admin_emails(db)
         except Exception:
             db.rollback()
             logger.exception("Subscription renewal billing failed")
