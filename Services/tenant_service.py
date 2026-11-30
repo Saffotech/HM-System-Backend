@@ -151,10 +151,20 @@ def register_tenant(db: Session, data: TenantRegisterRequest, actor: User, *, co
 
     ensure_tenant_copies(db, tenant.id)
     tenant.subscription_amount = price_for(db, tenant.plan, tenant.billing_cycle)
-    create_first_invoice(db, tenant)
+    first_invoice = create_first_invoice(db, tenant)
     db.flush()
+    from Services.hospital_admin_email_service import (
+        dispatch_admin_emails,
+        queue_account_activation,
+        queue_invoice,
+    )
+
+    queue_account_activation(db, tenant, admin)
+    if first_invoice is not None:
+        queue_invoice(db, first_invoice)
     if commit:
         db.commit()
+        dispatch_admin_emails(db)
         db.refresh(tenant)
         db.refresh(admin)
         audit_service.log_event(

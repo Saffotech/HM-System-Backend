@@ -89,9 +89,9 @@ def _period_exists(db: Session, tenant_id: int, period) -> bool:
     )
 
 
-def _add_period_invoice(db: Session, tenant: Tenant, period) -> bool:
+def _add_period_invoice(db: Session, tenant: Tenant, period) -> SubscriptionInvoice | None:
     if _period_exists(db, tenant.id, period):
-        return False
+        return None
     invoice = SubscriptionInvoice(
         number=f"pending-{tenant.id}-{period.isoformat()}",
         tenant_id=tenant.id,
@@ -105,7 +105,7 @@ def _add_period_invoice(db: Session, tenant: Tenant, period) -> bool:
     db.add(invoice)
     db.flush()
     invoice.number = f"INV-{period.year}-{invoice.id:04d}"
-    return True
+    return invoice
 
 
 def generate_renewal_invoices(db: Session) -> int:
@@ -141,12 +141,19 @@ def generate_renewal_invoices(db: Session) -> int:
             and guard < 36
         ):
             period = locked.subscription_renews_on
-            if _add_period_invoice(db, locked, period):
+            added = _add_period_invoice(db, locked, period)
+            if added is not None:
                 created += 1
+                from Services.hospital_admin_email_service import queue_invoice
+
+                queue_invoice(db, added)
             months = 12 if locked.billing_cycle == "Annual" else 1
             locked.subscription_renews_on = _add_months(period, months)
             guard += 1
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     return created
 
 
@@ -237,6 +244,9 @@ def record_payment(db: Session, actor: User, invoice_id: int, data: RecordPaymen
     invoice.notes = data.notes
     invoice.payment_amount = data.amount
     invoice.recorded_by = actor.id
+    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_payment_emails
+
+    queue_payment_emails(db, invoice)
     audit_service.log_event(
         db,
         actor=actor,
@@ -247,4 +257,5 @@ def record_payment(db: Session, actor: User, invoice_id: int, data: RecordPaymen
         details={"amount": data.amount, "method": data.method, "tenant_id": invoice.tenant_id},
     )
     saved = _query(db).filter(SubscriptionInvoice.id == invoice.id).one()
+    dispatch_admin_emails(db)
     return _out(saved)

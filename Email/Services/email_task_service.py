@@ -26,7 +26,13 @@ def set_transport(transport: EmailTransport) -> None:
 
 
 def _eligible(db: Session, job: EmailJob, context: dict) -> str | None:
-    if job.job_type == "submission_confirmation":
+    from Services.hospital_admin_email_service import ADMIN_EMAIL_JOB_TYPES
+
+    if job.job_type == "patient_registration":
+        from Services.hospital_admin_email_service import patient_registration_still_allowed
+
+        return patient_registration_still_allowed(db, context, job.recipient_email)
+    if job.job_type == "submission_confirmation" or job.job_type in ADMIN_EMAIL_JOB_TYPES:
         return None
     if not job.document_request_id:
         return None

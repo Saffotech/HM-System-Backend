@@ -194,4 +194,7 @@ def register_from_lead(db: Session, actor: User, lead_id: int, data: RegisterFro
         },
     )
     saved = _load(db, lead.id)
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     return _out(saved, created.code)

@@ -74,6 +74,7 @@ class PatientOut(BaseModel):
     first_name: str
     last_name: Optional[str]
     phone: str
+    email: Optional[str] = None
     gender: Optional[str]
     blood_group: Optional[str]
     date_of_birth: Optional[date]

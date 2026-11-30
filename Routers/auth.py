@@ -6,9 +6,10 @@ from database import get_db
 from Models.user import User
 from Models.role import Role
 from Schemas.schemas import (
-    ChangePasswordRequest,
+    ForgotPasswordRequest,
     PatientSelfRegister,
     RefreshTokenRequest,
+    ResetPasswordRequest,
     UserCreate,
     UserLogin,
 )
@@ -95,6 +96,27 @@ def register(
 @router.post("/patient/register", status_code=201)
 def register_patient(data: PatientSelfRegister, db: Session = Depends(get_db)):
     return auth_service.register_patient_account(db, data)
+
+
+@router.post("/forgot-password")
+def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    from Services.hospital_admin_email_service import (
+        dispatch_admin_emails,
+        request_admin_password_reset,
+    )
+
+    request_admin_password_reset(db, str(data.email))
+    db.commit()
+    dispatch_admin_emails(db)
+    return {"message": "If an account exists for that email, a reset link is on its way."}
+
+
+@router.post("/reset-password")
+def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    from Services.hospital_admin_email_service import complete_admin_password_reset
+
+    complete_admin_password_reset(db, data.token, data.password)
+    return {"message": "Password updated. Sign in with the new password."}
 
 
 @router.post("/login")
@@ -220,29 +242,6 @@ def logout(
         user_agent=user_agent(request),
     )
     return {"message": "Logged out successfully"}
-
-
-@router.post("/change-password")
-def change_password(
-    request: Request,
-    data: ChangePasswordRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Any signed-in user (including a patient) changes their own password."""
-    result = auth_service.change_password(db, current_user, data)
-    audit_service.log_event(
-        db,
-        actor=current_user,
-        action="auth.password_changed",
-        resource_type="user",
-        resource_id=current_user.id,
-        summary=f"Password changed ({current_user.email})",
-        details={"email": current_user.email},
-        ip_address=client_ip(request),
-        user_agent=user_agent(request),
-    )
-    return result
 
 
 @router.post("/refresh")

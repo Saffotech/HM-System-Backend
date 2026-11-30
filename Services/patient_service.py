@@ -4,14 +4,20 @@ Shared Patient Master — create/lookup demographics only.
 Does NOT create OPD visits, appointments, tokens, or bills.
 OPD and IPD both use this for the hospital Patient record (UHID).
 """
+import secrets
+import string
 from typing import Optional, Protocol
 
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from Models.patient import Patient, RegistrationSource, registration_source_value
+from Models.role import Role
+from Models.user import User
 from Schemas.patient_schema import PatientOut, gender_code_to_label
 from Services import opd_helpers as h
+from hash import hash_password
 
 
 class PatientDemographics(Protocol):
@@ -51,8 +57,6 @@ def patient_to_model(
         aadhaar_number=data.aadhaar_number,
         emergency_contact_name=data.emergency_contact_name,
         emergency_contact_phone=data.emergency_contact_phone,
-        # Only the patient app collects this. The desk forms do not send it.
-        emergency_contact_relation=getattr(data, "emergency_contact_relation", None),
         allergies=data.allergies,
         insurance_policy_no=data.insurance_policy_no,
         registered_by=registered_by,
@@ -122,18 +126,77 @@ def create_patient_record(
     return patient
 
 
+def initial_password() -> str:
+    """10-character password with an uppercase letter, a lowercase letter, and a digit."""
+    alphabet = string.ascii_uppercase + string.ascii_lowercase + string.digits
+    while True:
+        password = "".join(secrets.choice(alphabet) for _ in range(10))
+        if (
+            any(char.isupper() for char in password)
+            and any(char.islower() for char in password)
+            and any(char.isdigit() for char in password)
+        ):
+            return password
+
+
+def _patient_role(db: Session) -> Role:
+    role = db.query(Role).filter(Role.name == "patient").first()
+    if role is None:
+        role = Role(name="patient", description="Hospital patient login")
+        db.add(role)
+        db.flush()
+    return role
+
+
+def open_patient_login(
+    db: Session,
+    patient: Patient,
+    registered_by: int,
+    *,
+    require_email: bool,
+) -> tuple[str, str] | None:
+    """Create the patient portal login. Returns None when no email is required and none was given.
+
+    An email that already belongs to any user is rejected. The existing password is not changed.
+    """
+    email = (patient.email or "").strip().lower()
+    if not email:
+        if require_email:
+            raise HTTPException(status_code=422, detail="Email is required so the patient can sign in later.")
+        return None
+    taken = (
+        db.query(User)
+        .execution_options(include_all_tenants=True)
+        .filter(func.lower(User.email) == email)
+        .first()
+    )
+    if taken:
+        raise HTTPException(status_code=409, detail="This email already has a login.")
+    registrar = db.query(User).filter(User.id == registered_by).first()
+    password = initial_password()
+    db.add(
+        User(
+            first_name=patient.first_name,
+            last_name=patient.last_name,
+            email=email,
+            username=patient.patient_uid,
+            password=hash_password(password),
+            role_id=_patient_role(db).id,
+            tenant_id=patient.tenant_id or (registrar.tenant_id if registrar else None),
+            phone=(patient.phone or "")[-15:] or None,
+            is_active=True,
+        )
+    )
+    db.flush()
+    return email, password
+
+
 def register_patient_only(
     db: Session,
     data: PatientDemographics,
     registered_by: int,
-) -> tuple[PatientOut, str, str]:
-    """IPD desk registration: patient master plus the app login.
-
-    Same login as the OPD desk. The plain password is returned once so the
-    desk can show it. Nothing is emailed yet.
-    """
-    from Services.opd_service import _open_patient_login
-
+) -> PatientOut:
+    """Public entry: patient master registration with no visit/bill side effects."""
     patient = create_patient_record(
         db,
         data,
@@ -142,7 +205,14 @@ def register_patient_only(
         require_aadhaar=True,
         commit=False,
     )
-    login_email, temporary_password = _open_patient_login(db, patient, registered_by)
+    login = open_patient_login(db, patient, registered_by, require_email=False)
+    if login is not None:
+        from Services.hospital_admin_email_service import queue_patient_registration_email
+
+        queue_patient_registration_email(db, patient, email=login[0], initial_password=login[1])
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(patient)
-    return PatientOut.model_validate(patient), login_email, temporary_password
+    return PatientOut.model_validate(patient)

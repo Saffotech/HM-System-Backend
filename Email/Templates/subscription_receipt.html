@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="font-family: Arial, sans-serif; color: #1f2933;">
+  <p style="font-weight: bold;">SaffoCare</p>
+  <p>Hello {{ recipient_name }},</p>
+  <p>We received payment for <strong>{{ hospital_name }}</strong>.</p>
+  <p>Invoice {{ invoice_number }}<br>
+  Amount: {{ amount }}<br>
+  Paid on: {{ paid_at }}<br>
+  Method: {{ method }}{% if reference %}<br>Reference: {{ reference }}{% endif %}</p>
+  <p>SaffoCare</p>
+</body>
+</html>
