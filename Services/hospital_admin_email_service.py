@@ -55,6 +55,69 @@ def dispatch_admin_emails(db: Session) -> None:
         ).start()
 
 
+def queue_patient_registration_email(db: Session, patient, *, email: str, initial_password: str) -> None:
+    """Queue the welcome email inside a savepoint so a mail failure does not undo registration."""
+    tenant = db.query(Tenant).filter(Tenant.id == patient.tenant_id).first()
+    hospital_name = tenant.name if tenant is not None else "your hospital"
+    registered = patient.created_at
+    registration_date = registered.date().isoformat() if registered is not None else ""
+    patient_name = " ".join(part for part in (patient.first_name, patient.last_name) if part).strip() or email
+    user = (
+        db.query(User)
+        .execution_options(include_all_tenants=True)
+        .filter(func.lower(User.email) == email.strip().lower())
+        .first()
+    )
+    context = {
+        "tenant_id": patient.tenant_id,
+        "patient_id": patient.id,
+        "user_id": user.id if user is not None else None,
+        "hospital_name": hospital_name,
+        "patient_name": patient_name,
+        "patient_uid": patient.patient_uid,
+        "patient_email": email.strip().lower(),
+        "initial_password": initial_password,
+        "registration_source": patient.registration_source or "",
+        "registration_date": registration_date,
+        "login_url": _frontend("/patient-login"),
+    }
+    try:
+        with db.begin_nested():
+            job = queue_job(
+                db,
+                job_type="patient_registration",
+                recipient_email=context["patient_email"],
+                recipient_name=patient_name,
+                subject=f"Welcome to {hospital_name} – Patient Registration Successful",
+                template_name="patient_registered.html",
+                template_context=context,
+                idempotency_key=f"patient_registration:{patient.id}"[:120],
+            )
+            db.info.setdefault(_SESSION_KEY, []).append(job.id)
+    except PayloadCryptoError:
+        logger.warning("Patient registration email was not queued because mail encryption is not configured")
+    except Exception:
+        logger.exception("Patient registration email was not queued")
+
+
+def patient_registration_still_allowed(db: Session, context: dict, recipient_email: str) -> str | None:
+    """Stop a retry after the patient changes the password or the account is no longer the one we queued."""
+    from hash import verify_password
+
+    user_id = context.get("user_id")
+    user = db.query(User).filter(User.id == user_id).first() if user_id else None
+    if user is None or not user.is_active or user.deleted_at is not None:
+        return "Patient account is no longer active"
+    if user.tenant_id != context.get("tenant_id"):
+        return "Patient account hospital does not match"
+    if (user.email or "").strip().lower() != (recipient_email or "").strip().lower():
+        return "Patient email no longer matches this message"
+    password = context.get("initial_password") or ""
+    if not password or not verify_password(password, user.password):
+        return "Initial password is no longer valid"
+    return None
+
+
 def queue_account_activation(db: Session, tenant: Tenant, admin: User) -> None:
     _queue(
         db,

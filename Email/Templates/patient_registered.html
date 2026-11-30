@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<body style="margin:0;padding:0;background:#f4f7fb;font-family:Arial,sans-serif;color:#1f2933;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7fb;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:8px;padding:28px 24px;">
+          <tr>
+            <td>
+              <p style="margin:0 0 8px;font-size:13px;letter-spacing:0.04em;color:#0f6f6a;font-weight:bold;">SaffoCare</p>
+              <p style="margin:0 0 16px;font-size:16px;">Dear {{ patient_name }},</p>
+              <p style="margin:0 0 16px;line-height:1.5;">Welcome to {{ hospital_name }}.</p>
+              <p style="margin:0 0 16px;line-height:1.5;">Your patient registration has been completed successfully. You can now access your patient portal using the login credentials provided below.</p>
+              <p style="margin:0 0 8px;font-weight:bold;">Registration Details</p>
+              <p style="margin:0 0 16px;line-height:1.6;">
+                Hospital Name: {{ hospital_name }}<br>
+                Patient Name: {{ patient_name }}<br>
+                Patient UHID: {{ patient_uid }}<br>
+                Registration Type: {{ registration_source }}<br>
+                Registration Date: {{ registration_date }}
+              </p>
+              <p style="margin:0 0 8px;font-weight:bold;">Patient Portal Login Credentials</p>
+              <p style="margin:0 0 16px;line-height:1.6;">
+                Registered Email: {{ patient_email }}<br>
+                Initial Password: {{ initial_password }}
+              </p>
+              <p style="margin:0 0 20px;">
+                <a href="{{ login_url }}" style="display:inline-block;background:#0f6f6a;color:#ffffff;text-decoration:none;padding:12px 18px;border-radius:6px;font-weight:bold;">Login to Patient Portal</a>
+              </p>
+              <p style="margin:0 0 16px;line-height:1.5;">For your account security, we recommend changing your initial password after logging in. You can continue using your initial password until you choose to change or reset it. Please keep your login credentials confidential and do not share them with anyone.</p>
+              <p style="margin:0 0 16px;line-height:1.5;">If you did not register with our hospital, please contact the hospital administration.</p>
+              <p style="margin:0 0 16px;line-height:1.5;">Thank you for choosing {{ hospital_name }}.</p>
+              <p style="margin:0;line-height:1.5;">
+                Regards,<br>
+                {{ hospital_name }}<br>
+                Powered by SaffoCare Hospital Management System.
+              </p>
+              <p style="margin:16px 0 0;font-size:12px;color:#667085;">This is an automatically generated email.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
