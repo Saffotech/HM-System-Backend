@@ -18,7 +18,7 @@ from Schemas.platform_admin_profile_schema import (
     PlatformAdminProfileUpdate,
 )
 from Services.auth_profile_image import to_profile_image_url
-from hash import hash_password, verify_password
+from Services.auth_service import change_password as change_own_password
 
 logger = logging.getLogger(__name__)
 IST = ZoneInfo("Asia/Kolkata")
@@ -114,15 +114,7 @@ def update_profile(db: Session, actor: User, data: PlatformAdminProfileUpdate) -
 
 
 def change_password(db: Session, actor: User, data: PlatformAdminPasswordChange) -> dict:
-    user = _load_admin(db, actor.id)
-    if not verify_password(data.current_password, user.password):
-        raise HTTPException(status_code=401, detail="Current password is incorrect")
-    if data.current_password == data.new_password:
-        raise HTTPException(status_code=422, detail="Choose a different password.")
-    user.password = hash_password(data.new_password)
-    user.token_version = int(user.token_version or 0) + 1
-    db.commit()
-    return {"message": "Password updated. Sign in again."}
+    return change_own_password(db, _load_admin(db, actor.id), data)
 
 
 def upload_photo(db: Session, actor: User, file: UploadFile) -> PlatformAdminProfileOut:

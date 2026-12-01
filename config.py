@@ -17,6 +17,14 @@ class Settings(BaseSettings):
     UPLOAD_ROOT: str = "uploads"
     ENVIRONMENT: str = "development"
 
+    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_SOCKET_TIMEOUT_SECONDS: float = 2.0
+    REDIS_CONNECT_TIMEOUT_SECONDS: float = 2.0
+    CACHE_TTL_HOSPITALS_SECONDS: int = 300
+    CACHE_TTL_DEPARTMENTS_SECONDS: int = 300
+    CACHE_TTL_DOCTORS_SECONDS: int = 300
+    CACHE_TTL_PLANS_SECONDS: int = 600
+
     CLIENT_DOCUMENTS_ENABLED: bool = False
     MALWARE_SCAN_ENFORCED: bool = False
     EMAIL_RECOVERY_ENABLED: bool = False
@@ -59,6 +67,18 @@ def _validate_settings(value: Settings) -> Settings:
         raise ValueError("EMAIL_MAX_RETRIES must be zero or positive")
     if value.EMAIL_RETRY_DELAY_SECONDS < 1:
         raise ValueError("EMAIL_RETRY_DELAY_SECONDS must be positive")
+    if value.REDIS_SOCKET_TIMEOUT_SECONDS <= 0:
+        raise ValueError("REDIS_SOCKET_TIMEOUT_SECONDS must be positive")
+    if value.REDIS_CONNECT_TIMEOUT_SECONDS <= 0:
+        raise ValueError("REDIS_CONNECT_TIMEOUT_SECONDS must be positive")
+    for name in (
+        "CACHE_TTL_HOSPITALS_SECONDS",
+        "CACHE_TTL_DEPARTMENTS_SECONDS",
+        "CACHE_TTL_DOCTORS_SECONDS",
+        "CACHE_TTL_PLANS_SECONDS",
+    ):
+        if getattr(value, name) < 1:
+            raise ValueError(f"{name} must be positive")
     frontend = (value.FRONTEND_URL or "").strip()
     if value.ENVIRONMENT.lower() == "production":
         if not frontend.startswith("https://"):

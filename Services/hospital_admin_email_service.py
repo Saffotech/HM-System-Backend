@@ -33,6 +33,7 @@ ADMIN_EMAIL_JOB_TYPES = frozenset(
         "subscription_expiring",
         "subscription_expired",
         "hospital_admin_password_reset",
+        "password_reset",
     }
 )
 REMINDER_DAYS = 7
@@ -293,7 +294,12 @@ def complete_admin_password_reset(db: Session, raw_token: str, password: str) ->
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if token is None or token.used_at is not None or expires_at is None or expires_at <= now:
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
-    user = db.query(User).filter(User.id == token.user_id, User.deleted_at.is_(None)).first()
+    user = (
+        db.query(User)
+        .execution_options(include_all_tenants=True)
+        .filter(User.id == token.user_id, User.deleted_at.is_(None))
+        .first()
+    )
     if user is None or not user.is_active:
         raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
     user.password = hash_password(password)
@@ -303,19 +309,17 @@ def complete_admin_password_reset(db: Session, raw_token: str, password: str) ->
 
 
 def request_admin_password_reset(db: Session, email: str) -> None:
-    """Queue a reset only for an active hospital admin. Callers always use the same response."""
+    """Queue a reset for any active account. Callers always use the same response."""
     normalized = (email or "").strip().lower()
-    if not normalized:
+    if not normalized or "@" not in normalized:
         return
     user = (
         db.query(User)
-        .join(Role, User.role_id == Role.id)
+        .execution_options(include_all_tenants=True)
         .filter(func.lower(User.email) == normalized, User.deleted_at.is_(None))
         .first()
     )
-    if user is None or not user.is_active or user.tenant_id is None:
-        return
-    if user.role_obj is None or user.role_obj.name != "admin":
+    if user is None or not user.is_active:
         return
     raw = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
@@ -335,7 +339,7 @@ def request_admin_password_reset(db: Session, email: str) -> None:
     db.flush()
     _queue(
         db,
-        job_type="hospital_admin_password_reset",
+        job_type="password_reset",
         email=user.email,
         name=_person(user),
         subject="SaffoCare password reset",
@@ -346,7 +350,7 @@ def request_admin_password_reset(db: Session, email: str) -> None:
             "reset_url": _frontend(f"/reset-password?token={raw}"),
             "expires_at": expires.isoformat(),
         },
-        idempotency_key=f"hospital_admin_password_reset:{user.id}:{int(now.timestamp())}",
+        idempotency_key=f"password_reset:{user.id}:{int(now.timestamp())}",
     )
 
 

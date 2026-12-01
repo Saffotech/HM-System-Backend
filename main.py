@@ -1,5 +1,8 @@
 from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
@@ -163,6 +166,7 @@ import threading
 from Services.invoice_service import generate_renewal_invoices
 from Services.plan_service import ensure_default_plans
 from database import SessionLocal
+import redis_client
 
 logger = logging.getLogger(__name__)
 _renewal_started = False
@@ -213,7 +217,14 @@ try:
 finally:
     _plan_db.close()
 
-app = FastAPI(title="Hospital Management API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    redis_client.ping()
+    yield
+    redis_client.close_client()
+
+
+app = FastAPI(title="Hospital Management API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -320,3 +331,21 @@ if os.getenv("DISABLE_BACKGROUND_WORKERS", "").lower() not in ("1", "true", "yes
 @app.get("/")
 def home():
     return {"message": "Hospital api running.."}
+
+
+@app.get("/health")
+def health():
+    database_ok = False
+    probe = SessionLocal()
+    try:
+        probe.execute(text("SELECT 1"))
+        database_ok = True
+    except Exception:
+        logger.exception("Database health check failed")
+    finally:
+        probe.close()
+    return {
+        "api": "ok",
+        "database": "ok" if database_ok else "down",
+        "redis": "ok" if redis_client.ping() else "down",
+    }
