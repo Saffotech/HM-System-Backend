@@ -313,13 +313,34 @@ def activate_staff(
         _block_self_action(actor.id, user_id, "deactivate")
 
     user = _get_staff_or_404(db, user_id)
+    locked = (
+        db.query(User)
+        .filter(User.id == user.id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
+    if locked is not None:
+        user = locked
     if not is_active:
         assert_can_deactivate_staff(
             caller_role_name(actor),
             caller_role_name(user),
         )
+    from Services.hospital_admin_email_service import (
+        dispatch_admin_emails,
+        employee_status_change,
+        queue_employee_status_email,
+    )
+
+    change = employee_status_change(bool(user.is_active), is_active)
     user.is_active = is_active
+    if change is not None:
+        user.token_version = int(user.token_version or 0) + 1
+        queue_employee_status_email(db, user)
     db.commit()
+    if change is not None:
+        dispatch_admin_emails(db)
 
     status = "activated" if is_active else "deactivated"
     refreshed = _get_staff_or_404(db, user_id)

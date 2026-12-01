@@ -188,6 +188,9 @@ def save_consultation_service(
             prescription_out = serialize_prescription(rx).model_dump(mode="json")
 
         persist(db)
+        from Services.hospital_admin_email_service import dispatch_admin_emails
+
+        dispatch_admin_emails(db)
         db.refresh(queue)
         db.refresh(appointment)
 

@@ -419,6 +419,9 @@ def create_visit_for_existing_patient(
 
     _finalize_visit_appointment_and_queue(db, visit, apt, handled_by=registered_by)
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(visit)
 
     return VisitSuccessResponse(
@@ -1002,6 +1005,9 @@ def collect_payment(db: Session, visit_id: int, data: CollectPayment, recorded_b
     if visit.payment_status in ("pending", "partial"):
         notify_opd_payment_pending(db, visit, created_by=recorded_by)
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(visit)
 
     payload = {

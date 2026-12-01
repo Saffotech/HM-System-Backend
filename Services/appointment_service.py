@@ -276,6 +276,20 @@ def resolve_appointment_for_visit(
     )
     db.add(apt)
     db.flush()
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    when = apt.scheduled_at.isoformat() if apt.scheduled_at else ""
+    doctor = db.query(User).filter(User.id == apt.doctor_id).first()
+    doctor_name = " ".join(part for part in (doctor.first_name, doctor.last_name) if part).strip() if doctor else ""
+    queue_patient_event(
+        db,
+        patient_id=apt.patient_id,
+        job_type="appointment_booked",
+        template_name="appointment/appointment_booked.html",
+        subject="SaffoCare appointment booked",
+        idempotency_key=f"appointment_booked:{apt.id}",
+        details={"when": when, "doctor_name": doctor_name, "appointment_uid": apt.appointment_uid or ""},
+    )
     return apt
 
 
@@ -823,6 +837,9 @@ def create_appointment(db: Session, data: AppointmentCreate, created_by: int) ->
                 visit = orphan
                 db.flush()
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(apt)
     return _appointment_out(db, apt, visit or _visit_for_appointment(db, apt))
 
@@ -1020,8 +1037,36 @@ def update_appointment(db: Session, appointment_id: int, data: AppointmentUpdate
         updates.get("scheduled_at") is not None
         and _scheduled_as_ist(previous_scheduled) != _scheduled_as_ist(apt.scheduled_at)
     )
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    doctor = db.query(User).filter(User.id == apt.doctor_id).first()
+    doctor_name = " ".join(part for part in (doctor.first_name, doctor.last_name) if part).strip() if doctor else ""
+    when = apt.scheduled_at.isoformat() if apt.scheduled_at else ""
+    if newly_cancelled:
+        queue_patient_event(
+            db,
+            patient_id=apt.patient_id,
+            job_type="appointment_cancelled",
+            template_name="appointment/appointment_cancelled.html",
+            subject="SaffoCare appointment cancelled",
+            idempotency_key=f"appointment_cancelled:{apt.id}",
+            details={"when": when, "doctor_name": doctor_name, "appointment_uid": apt.appointment_uid or ""},
+        )
+    if rescheduled:
+        queue_patient_event(
+            db,
+            patient_id=apt.patient_id,
+            job_type="appointment_rescheduled",
+            template_name="appointment/appointment_rescheduled.html",
+            subject="SaffoCare appointment rescheduled",
+            idempotency_key=f"appointment_rescheduled:{apt.id}:{when}",
+            details={"when": when, "doctor_name": doctor_name, "appointment_uid": apt.appointment_uid or ""},
+        )
 
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(apt)
     if newly_cancelled:
         _notify_doctor_appointment_cancelled(db, apt)

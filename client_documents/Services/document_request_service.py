@@ -120,7 +120,7 @@ def _context(raw_token: str, request: DocumentUploadRequest, items, template: st
         {"name": item.document_name, "description": item.description or "", "remarks": item.review_remarks or ""}
         for item in items
     ]
-    if template == "document_request.html":
+    if template == "legal_docs/document_request.html":
         return {
             "client_name": request.recipient_name,
             "hospital_name": request.hospital_name_snapshot,
@@ -129,7 +129,7 @@ def _context(raw_token: str, request: DocumentUploadRequest, items, template: st
             "upload_url": upload_url,
             "expires_at": request.expires_at.isoformat(),
         }
-    if template == "document_resubmission.html":
+    if template == "legal_docs/document_resubmission.html":
         return {
             "client_name": request.recipient_name,
             "hospital_name": request.hospital_name_snapshot,
@@ -227,7 +227,7 @@ def create_initial_request(db: Session, actor: User, case_id: int, *, confirm_di
         db.add(item)
         items.append(item)
     db.flush()
-    job_id = _queue(db, request, items, raw, "document_request.html", "document_request")
+    job_id = _queue(db, request, items, raw, "legal_docs/document_request.html", "document_request")
     log_event(db, actor=actor, action="document_request.create", resource_type="legal_case", resource_id=case.id, summary=f"Queued document request {request.id}", details={"request_id": request.id, "recipient_source": source})
     return _result(request, job_id, "PENDING", duplicate=False)
 
@@ -301,7 +301,7 @@ def create_resubmission(db: Session, actor: User, case_id: int, *, document_ids:
         db.add(item)
         items.append(item)
     db.flush()
-    job_id = _queue(db, request, items, raw, "document_resubmission.html", "document_resubmission")
+    job_id = _queue(db, request, items, raw, "legal_docs/document_resubmission.html", "document_resubmission")
     log_event(db, actor=actor, action="document_request.resubmit", resource_type="legal_case", resource_id=case.id, summary=f"Queued resubmission {request.id}", details={"request_id": request.id})
     return _result(request, job_id, "PENDING", duplicate=False)
 
@@ -356,7 +356,7 @@ def create_additional(db: Session, actor: User, case_id: int, *, codes: list[str
         db.add(item)
         items.append(item)
     db.flush()
-    job_id = _queue(db, request, items, raw, "document_request.html", "additional_documents")
+    job_id = _queue(db, request, items, raw, "legal_docs/document_request.html", "additional_documents")
     log_event(db, actor=actor, action="document_request.additional", resource_type="legal_case", resource_id=case.id, summary=f"Queued additional documents {request.id}", details={"request_id": request.id})
     return _result(request, job_id, "PENDING", duplicate=False)
 
@@ -465,7 +465,7 @@ def queue_confirmation(db: Session, request: DocumentUploadRequest, names: list[
             recipient_email=request.recipient_email,
             recipient_name=request.recipient_name,
             subject=_subject("submission_confirmation"),
-            template_name="submission_confirmation.html",
+            template_name="legal_docs/submission_confirmation.html",
             template_context=context,
             idempotency_key=f"submission_confirmation:{request.id}",
             case_id=request.case_id,

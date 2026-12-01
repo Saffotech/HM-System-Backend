@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Hello {{ employee_name }},</p>
+<p>Your account at <strong>{{ hospital_name }}</strong> is active.</p>
+<p>
+  Name: {{ employee_name }}<br>
+  Email: {{ employee_email }}<br>
+  {% if employee_id %}Employee ID: {{ employee_id }}<br>{% endif %}
+  Role: {{ role_name }}<br>
+  {% if department_name %}Department: {{ department_name }}<br>{% endif %}
+  Hospital: {{ hospital_name }}<br>
+  Status: {{ account_status }}
+</p>
+<p><a href="{{ login_url }}">Sign in to SaffoCare</a></p>
+<p>Use the password set when your account was created. For help, contact your hospital administrator.</p>
+{% endblock %}

@@ -174,6 +174,9 @@ def _renewal_loop() -> None:
             )
 
             queue_subscription_lifecycle_emails(db)
+            from Services.hospital_admin_email_service import queue_appointment_reminders
+
+            queue_appointment_reminders(db)
             db.commit()
             dispatch_admin_emails(db)
         except Exception:

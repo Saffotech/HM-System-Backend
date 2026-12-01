@@ -53,6 +53,17 @@ def _notify_doctor_lab_report(
     *,
     current_user_id: int,
 ) -> None:
+    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_patient_event
+
+    queue_patient_event(
+        db,
+        patient_id=order.patient_id,
+        job_type="lab_report_ready",
+        template_name="lab/lab_report_ready.html",
+        subject="SaffoCare lab report is ready",
+        idempotency_key=f"lab_report:{order.id}",
+        details={"test_name": order.test_name or ""},
+    )
     create_notification(
         db,
         user_id=order.doctor_id,
@@ -65,6 +76,7 @@ def _notify_doctor_lab_report(
         created_by=current_user_id,
         created_by_name=_lab_uploader_name(db, current_user_id),
     )
+    dispatch_admin_emails(db)
 
 
 def format_file_size(size_in_bytes: int) -> str:

@@ -139,7 +139,12 @@ def register_staff(db: Session, data: UserCreate, actor: User) -> dict:
         profile = create_profile(db, new_user.id)
         ensure_employee_id(db, new_user, profile)
 
+    new_user.role_obj = role
+    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_employee_activation
+
+    queue_employee_activation(db, new_user)
     db.commit()
+    dispatch_admin_emails(db)
     db.refresh(new_user)
 
     audit_service.log_event(

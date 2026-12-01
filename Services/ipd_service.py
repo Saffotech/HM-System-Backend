@@ -231,7 +231,26 @@ def admit_patient(db: Session, data: IpdAdmitRequest, admitted_by: int) -> IpdAd
             created_by=admitted_by,
         )
 
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    queue_patient_event(
+        db,
+        patient_id=patient.id,
+        job_type="ipd_admission_confirmation",
+        template_name="ipd/admission_confirmation.html",
+        subject="SaffoCare admission confirmation",
+        idempotency_key=f"ipd_admitted:{admission.id}",
+        details={
+            "admission_no": admission.admission_no or "",
+            "ward_name": admission.ward_name or "",
+            "bed_number": admission.bed_number or "",
+            "admitted_at": admission.admitted_at.isoformat() if admission.admitted_at else "",
+        },
+    )
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(admission)
     notify_doctor_ipd_admitted(db, admission, created_by=admitted_by)
     notify_nurses_ipd_bed_patient(
@@ -1668,15 +1687,32 @@ def collect_payment(
         db=db,
     )
 
-    db.add(
-        IpdPaymentTransaction(
-            bill_id=bill.id,
-            amount=amount,
-            payment_mode=mode,
-            transaction_reference=data.transaction_reference,
-            paid_at=h.now_ist(),
-            recorded_by=recorded_by,
-        )
+    txn = IpdPaymentTransaction(
+        bill_id=bill.id,
+        amount=amount,
+        payment_mode=mode,
+        transaction_reference=data.transaction_reference,
+        paid_at=h.now_ist(),
+        recorded_by=recorded_by,
+    )
+    db.add(txn)
+    db.flush()
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    admission = db.query(IpdAdmission).filter(IpdAdmission.id == bill.admission_id).first()
+    queue_patient_event(
+        db,
+        patient_id=admission.patient_id if admission is not None else 0,
+        job_type="ipd_payment_receipt",
+        template_name="billing/ipd_payment_receipt.html",
+        subject="SaffoCare IPD payment receipt",
+        idempotency_key=f"ipd_receipt:{txn.id}",
+        details={
+            "amount": f"INR {amount:,.2f}",
+            "bill_number": bill.bill_number or "",
+            "paid_at": txn.paid_at.isoformat() if txn.paid_at else "",
+            "payment_mode": mode,
+        },
     )
     new_paid = round((bill.paid_amount or 0) + amount, 2)
     bill.paid_amount = new_paid
@@ -1686,6 +1722,9 @@ def collect_payment(
     bill.payment_status = "paid" if bill.balance_due <= 0 else "partial"
 
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(bill)
     return _bill_out(db, bill)
 
@@ -2122,7 +2161,24 @@ def discharge_patient(
             else f"Discharge: {data.notes}"
         )
 
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    queue_patient_event(
+        db,
+        patient_id=admission.patient_id,
+        job_type="ipd_discharge_confirmation",
+        template_name="ipd/discharge_confirmation.html",
+        subject="SaffoCare discharge confirmation",
+        idempotency_key=f"ipd_discharged:{admission.id}",
+        details={
+            "admission_no": admission.admission_no or "",
+            "discharged_at": admission.discharged_at.isoformat() if admission.discharged_at else "",
+        },
+    )
     db.commit()
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(admission)
     return {
         "admission": _admission_out(db, admission).model_dump(),

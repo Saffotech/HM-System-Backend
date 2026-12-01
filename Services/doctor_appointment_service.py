@@ -146,12 +146,37 @@ def update_appointment_status_service(
         )
         if not queue:
             apt.status = status
+            from Services.hospital_admin_email_service import queue_patient_event
+
+            queue_patient_event(
+                db,
+                patient_id=apt.patient_id,
+                job_type="opd_consultation_completed",
+                template_name="opd/consultation_completed.html",
+                subject="SaffoCare consultation completed",
+                idempotency_key=f"opd_consultation:{apt.id}",
+                details={"appointment_uid": apt.appointment_uid or ""},
+            )
     else:
         apt.status = status
         if status == AppointmentStatus.cancelled.value and apt.cancelled_at is None:
             apt.cancelled_at = opd_helpers.now_ist()
+            from Services.hospital_admin_email_service import queue_patient_event
+
+            queue_patient_event(
+                db,
+                patient_id=apt.patient_id,
+                job_type="appointment_cancelled",
+                template_name="appointment/appointment_cancelled.html",
+                subject="SaffoCare appointment cancelled",
+                idempotency_key=f"appointment_cancelled:{apt.id}",
+                details={"appointment_uid": apt.appointment_uid or "", "when": "", "doctor_name": ""},
+            )
 
     persist(db)
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
     db.refresh(apt)
     return h.with_nurse_names(db, [h.appointment_to_dict(db, apt)])[0], current
 
