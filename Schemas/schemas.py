@@ -61,9 +61,15 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
-class ResetPasswordRequest(BaseModel):
-    token: str = Field(..., min_length=20, max_length=200)
+class ForgotPasswordVerifyRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(..., min_length=6, max_length=6)
+
+
+class ForgotPasswordConfirmRequest(BaseModel):
+    verification_token: str = Field(..., min_length=20, max_length=200)
     password: str = Field(..., min_length=8, max_length=72)
+    confirm_password: str = Field(..., min_length=8, max_length=72)
 
 
 class RoleCreate(BaseModel):
