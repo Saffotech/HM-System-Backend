@@ -6,6 +6,7 @@ from database import get_db
 from Models.user import User
 from Models.role import Role
 from Schemas.schemas import (
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     PatientSelfRegister,
     RefreshTokenRequest,
@@ -117,6 +118,16 @@ def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
 
     complete_admin_password_reset(db, data.token, data.password)
     return {"message": "Password updated. Sign in with the new password."}
+
+
+@router.post("/change-password")
+def change_password(
+    data: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Any signed-in role replaces their own password. The current token stops working."""
+    return auth_service.change_password(db, current_user, data)
 
 
 @router.post("/login")

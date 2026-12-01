@@ -70,26 +70,27 @@ Forgot and reset use the same two endpoints for every active login: admin, manag
 
 No role picker is required. The backend finds the account from the email.
 
-## 5. Change password (already built for platform roles)
+## 5. Change password
 
-These screens already call the backend and do not need a new page:
+Any signed-in role, including patients and hospital staff, can call:
 
-| Screen | Endpoint |
-|---|---|
-| Platform admin profile | `POST /api/platform/admin/password` |
-| CRM profile | `POST /api/platform/crm/password` |
-| Accountant profile | `POST /api/platform/accountant/password` |
-| Legal finance profile | `POST /api/platform/legal-finance/password` |
+`POST /api/auth/change-password`
 
-Body:
+Header: `Authorization: Bearer <access_token>`
 
 ```json
 { "current_password": "...", "new_password": "..." }
 ```
 
-The new password must be 8 to 128 characters and include one letter and one number. A wrong current password returns 401. Success tells the user to sign in again.
+`new_password` must be 8 to 72 characters and must differ from the current password.
 
-Hospital staff and patients have no change-password screen and no change-password endpoint. Do not add that screen until a backend route exists. They can use forgot password and reset password.
+| Status | Meaning |
+|---|---|
+| 200 | `{ "message": "Password updated. Sign in again." }` The token just used is no longer valid. |
+| 401 | Current password is wrong, or the caller is not signed in. |
+| 422 | New password is too short, too long, or the same as the current password. |
+
+The four platform profile screens may keep calling their own `/password` routes. Those routes do the same work. New screens should use `/api/auth/change-password`.
 
 ## 6. What not to build
 
