@@ -4,9 +4,7 @@ Failures here never roll back registration, invoicing, or payment.
 Jobs are remembered on the current session and sent only after that
 session has committed.
 """
-import hashlib
 import logging
-import secrets
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -16,7 +14,6 @@ from sqlalchemy.orm import Session
 from Email.Models.email_job import EmailJob
 from Email.Services.email_job_service import queue_job
 from Email.Services.payload_crypto import PayloadCryptoError
-from Models.password_reset_token import PasswordResetToken
 from Models.role import Role
 from Models.subscription_invoice import SubscriptionInvoice
 from Models.tenant import Tenant
@@ -33,7 +30,7 @@ ADMIN_EMAIL_JOB_TYPES = frozenset(
         "subscription_renewed",
         "subscription_expiring",
         "subscription_expired",
-        "hospital_admin_password_reset",
+        "password_otp",
     }
 )
 COMPANY_EMPLOYEE_ROLES = frozenset({"crm", "accountant", "legal_finance"})
@@ -61,7 +58,6 @@ EMPLOYEE_STATUS_JOB_TYPES = frozenset(
     }
 )
 REMINDER_DAYS = 7
-RESET_MINUTES = 30
 _SESSION_KEY = "admin_email_job_ids"
 
 
@@ -518,77 +514,21 @@ def queue_subscription_lifecycle_emails(db: Session) -> None:
             )
 
 
-def complete_admin_password_reset(db: Session, raw_token: str, password: str) -> None:
-    from fastapi import HTTPException
-
-    from hash import hash_password
-
-    digest = hashlib.sha256((raw_token or "").encode("utf-8")).hexdigest()
+def queue_password_otp_email(db: Session, user: User, otp: str, expires_minutes: int) -> None:
     now = datetime.now(timezone.utc)
-    token = (
-        db.query(PasswordResetToken)
-        .filter(PasswordResetToken.token_hash == digest)
-        .first()
-    )
-    expires_at = token.expires_at if token is not None else None
-    if expires_at is not None and expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if token is None or token.used_at is not None or expires_at is None or expires_at <= now:
-        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
-    user = db.query(User).filter(User.id == token.user_id, User.deleted_at.is_(None)).first()
-    if user is None or not user.is_active:
-        raise HTTPException(status_code=400, detail="This reset link is invalid or has expired.")
-    user.password = hash_password(password)
-    user.token_version = int(user.token_version or 0) + 1
-    token.used_at = now
-    db.commit()
-
-
-def request_admin_password_reset(db: Session, email: str) -> None:
-    """Queue a reset only for an active hospital admin. Callers always use the same response."""
-    normalized = (email or "").strip().lower()
-    if not normalized:
-        return
-    user = (
-        db.query(User)
-        .join(Role, User.role_id == Role.id)
-        .filter(func.lower(User.email) == normalized, User.deleted_at.is_(None))
-        .first()
-    )
-    if user is None or not user.is_active or user.tenant_id is None:
-        return
-    if user.role_obj is None or user.role_obj.name != "admin":
-        return
-    raw = secrets.token_urlsafe(32)
-    now = datetime.now(timezone.utc)
-    db.query(PasswordResetToken).filter(
-        PasswordResetToken.user_id == user.id,
-        PasswordResetToken.used_at.is_(None),
-    ).update({PasswordResetToken.used_at: now}, synchronize_session=False)
-    expires = now + timedelta(minutes=RESET_MINUTES)
-    db.add(
-        PasswordResetToken(
-            user_id=user.id,
-            token_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),
-            expires_at=expires,
-            created_at=now,
-        )
-    )
-    db.flush()
     _queue(
         db,
-        job_type="hospital_admin_password_reset",
+        job_type="password_otp",
         email=user.email,
         name=_person(user),
-        subject="SaffoCare password reset",
-        template_name="auth/password_reset.html",
+        subject="SaffoCare password code",
+        template_name="password_otp.html",
         context={
             "recipient_name": _person(user),
-            "admin_email": user.email,
-            "reset_url": _frontend(f"/reset-password?token={raw}"),
-            "expires_at": expires.isoformat(),
+            "otp": otp,
+            "expires_minutes": expires_minutes,
         },
-        idempotency_key=f"hospital_admin_password_reset:{user.id}:{int(now.timestamp())}",
+        idempotency_key=f"password_otp:{user.id}:{int(now.timestamp())}",
     )
 
 
@@ -712,11 +652,8 @@ def queue_patient_event(
 
 
 def queue_appointment_reminders(db: Session) -> None:
-    """One reminder for each appointment scheduled on the next calendar day."""
-    from datetime import timedelta
+    """One reminder for each appointment scheduled within the next 10 hours."""
     from zoneinfo import ZoneInfo
-
-    from sqlalchemy import Date, cast
 
     from Models.opd_billing import Appointment, AppointmentStatus
 
@@ -742,7 +679,7 @@ def queue_appointment_reminders(db: Session) -> None:
             job_type="appointment_reminder",
             template_name="appointment/appointment_reminder.html",
             subject="SaffoCare appointment reminder",
-            idempotency_key=f"appointment_reminder:{appointment.id}:{tomorrow.isoformat()}",
+            idempotency_key=f"appointment_reminder:{appointment.id}:{when}",
             details={
                 "when": when,
                 "doctor_name": _person(doctor) if doctor is not None else "",

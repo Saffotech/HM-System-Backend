@@ -1,5 +1,8 @@
 from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
 from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
@@ -102,6 +105,11 @@ from Routers.nurse_other_visit_router import router as nurse_other_visit_router
 from Routers.nurse_lab_report_router import router as nurse_lab_report_router
 from Routers.doctor_patient_visit_router import router as doctor_patient_visit_router
 from Routers.opd import router as opd_router
+from Routers.patient_portal_router import router as patient_portal_router
+from Routers.patient_reports_router import router as patient_reports_router
+from Routers.patient_profile_router import router as patient_profile_router
+from Routers.patient_billing_router import router as patient_billing_router
+from Models.patient_uploaded_report import PatientUploadedReport  # noqa: F401
 from Routers.ipd import router as ipd_router
 from Routers.ipd_insurance_router import router as ipd_insurance_router
 from Routers.ipd_profile_router import router as ipd_profile_router
@@ -158,6 +166,7 @@ import threading
 from Services.invoice_service import generate_renewal_invoices
 from Services.plan_service import ensure_default_plans
 from database import SessionLocal
+import redis_client
 
 logger = logging.getLogger(__name__)
 _renewal_started = False
@@ -174,9 +183,6 @@ def _renewal_loop() -> None:
             )
 
             queue_subscription_lifecycle_emails(db)
-            from Services.hospital_admin_email_service import queue_appointment_reminders
-
-            queue_appointment_reminders(db)
             db.commit()
             dispatch_admin_emails(db)
         except Exception:
@@ -184,6 +190,22 @@ def _renewal_loop() -> None:
             logger.exception("Subscription renewal billing failed")
         finally:
             db.close()
+
+        reminder_db = SessionLocal()
+        try:
+            from Services.hospital_admin_email_service import (
+                dispatch_admin_emails,
+                queue_appointment_reminders,
+            )
+
+            queue_appointment_reminders(reminder_db)
+            reminder_db.commit()
+            dispatch_admin_emails(reminder_db)
+        except Exception:
+            reminder_db.rollback()
+            logger.exception("Appointment reminder emails failed")
+        finally:
+            reminder_db.close()
         threading.Event().wait(3600)
 
 
@@ -211,7 +233,14 @@ try:
 finally:
     _plan_db.close()
 
-app = FastAPI(title="Hospital Management API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    redis_client.ping()
+    yield
+    redis_client.close_client()
+
+
+app = FastAPI(title="Hospital Management API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -232,6 +261,10 @@ app.include_router(manager_users_router)
 app.include_router(departments_router)
 app.include_router(roles_router)
 app.include_router(opd_router)
+app.include_router(patient_portal_router)
+app.include_router(patient_reports_router)
+app.include_router(patient_profile_router)
+app.include_router(patient_billing_router)
 app.include_router(opd_billing_profile_router)
 app.include_router(opd_billing_notification_router)
 app.include_router(ipd_router)
@@ -314,3 +347,21 @@ if os.getenv("DISABLE_BACKGROUND_WORKERS", "").lower() not in ("1", "true", "yes
 @app.get("/")
 def home():
     return {"message": "Hospital api running.."}
+
+
+@app.get("/health")
+def health():
+    database_ok = False
+    probe = SessionLocal()
+    try:
+        probe.execute(text("SELECT 1"))
+        database_ok = True
+    except Exception:
+        logger.exception("Database health check failed")
+    finally:
+        probe.close()
+    return {
+        "api": "ok",
+        "database": "ok" if database_ok else "down",
+        "redis": "ok" if redis_client.ping() else "down",
+    }

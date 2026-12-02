@@ -195,8 +195,12 @@ def register_patient_only(
     db: Session,
     data: PatientDemographics,
     registered_by: int,
-) -> PatientOut:
-    """Public entry: patient master registration with no visit/bill side effects."""
+) -> tuple[PatientOut, str, str]:
+    """Public entry: patient master registration with no visit/bill side effects.
+
+    Returns the patient, the portal login email, and the one-time password.
+    Email and password are empty when no login was created.
+    """
     patient = create_patient_record(
         db,
         data,
@@ -215,4 +219,5 @@ def register_patient_only(
 
     dispatch_admin_emails(db)
     db.refresh(patient)
-    return PatientOut.model_validate(patient)
+    login_email, temporary_password = login if login is not None else ("", "")
+    return PatientOut.model_validate(patient), login_email, temporary_password

@@ -6,10 +6,12 @@ from database import get_db
 from Models.user import User
 from Models.role import Role
 from Schemas.schemas import (
+    ChangePasswordRequest,
+    ForgotPasswordConfirmRequest,
     ForgotPasswordRequest,
+    ForgotPasswordVerifyRequest,
     PatientSelfRegister,
     RefreshTokenRequest,
-    ResetPasswordRequest,
     UserCreate,
     UserLogin,
 )
@@ -100,23 +102,39 @@ def register_patient(data: PatientSelfRegister, db: Session = Depends(get_db)):
 
 @router.post("/forgot-password")
 def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
-    from Services.hospital_admin_email_service import (
-        dispatch_admin_emails,
-        request_admin_password_reset,
-    )
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+    from Services.password_otp_service import request_password_otp
 
-    request_admin_password_reset(db, str(data.email))
+    request_password_otp(db, str(data.email))
     db.commit()
     dispatch_admin_emails(db)
-    return {"message": "If an account exists for that email, a reset link is on its way."}
+    return {"message": "If an account exists for that email, a code is on its way."}
 
 
-@router.post("/reset-password")
-def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
-    from Services.hospital_admin_email_service import complete_admin_password_reset
+@router.post("/forgot-password/verify")
+def verify_forgot_password(data: ForgotPasswordVerifyRequest, db: Session = Depends(get_db)):
+    from Services.password_otp_service import verify_password_otp
 
-    complete_admin_password_reset(db, data.token, data.password)
+    token = verify_password_otp(db, str(data.email), data.otp)
+    return {"verification_token": token}
+
+
+@router.post("/forgot-password/confirm")
+def confirm_forgot_password(data: ForgotPasswordConfirmRequest, db: Session = Depends(get_db)):
+    from Services.password_otp_service import confirm_password_otp
+
+    confirm_password_otp(db, data.verification_token, data.password, data.confirm_password)
     return {"message": "Password updated. Sign in with the new password."}
+
+
+@router.post("/change-password")
+def change_password(
+    data: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Any signed-in role replaces their own password. The current token stops working."""
+    return auth_service.change_password(db, current_user, data)
 
 
 @router.post("/login")
