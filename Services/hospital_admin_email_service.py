@@ -31,6 +31,7 @@ ADMIN_EMAIL_JOB_TYPES = frozenset(
         "subscription_expiring",
         "subscription_expired",
         "password_otp",
+        "password_changed",
     }
 )
 COMPANY_EMPLOYEE_ROLES = frozenset({"crm", "accountant", "legal_finance"})
@@ -522,13 +523,31 @@ def queue_password_otp_email(db: Session, user: User, otp: str, expires_minutes:
         email=user.email,
         name=_person(user),
         subject="SaffoCare password code",
-        template_name="password_otp.html",
+        template_name="auth/password_otp.html",
         context={
             "recipient_name": _person(user),
             "otp": otp,
             "expires_minutes": expires_minutes,
         },
         idempotency_key=f"password_otp:{user.id}:{int(now.timestamp())}",
+    )
+
+
+def queue_password_changed_email(db: Session, user: User) -> None:
+    """Tell the account owner their password was replaced. The new password is not included."""
+    now = datetime.now(timezone.utc)
+    _queue(
+        db,
+        job_type="password_changed",
+        email=user.email,
+        name=_person(user),
+        subject="SaffoCare password changed",
+        template_name="auth/password_changed.html",
+        context={
+            "recipient_name": _person(user),
+            "changed_at": now.strftime("%d %b %Y, %H:%M UTC"),
+        },
+        idempotency_key=f"password_changed:{user.id}:{int(now.timestamp())}",
     )
 
 

@@ -101,7 +101,11 @@ def change_password(db: Session, user: User, data: ChangePasswordRequest) -> dic
         raise HTTPException(status_code=422, detail="Choose a different password.")
     user.password = hash_password(data.new_password)
     user.token_version = int(user.token_version or 0) + 1
+    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_password_changed_email
+
+    queue_password_changed_email(db, user)
     db.commit()
+    dispatch_admin_emails(db)
     return {"message": "Password updated. Sign in again."}
 
 
