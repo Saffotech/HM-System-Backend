@@ -140,7 +140,7 @@ def patient_registration_still_allowed(db: Session, context: dict, recipient_ema
     return None
 
 
-def queue_employee_activation(db: Session, user: User) -> None:
+def queue_employee_activation(db: Session, user: User, initial_password: str | None = None) -> None:
     """Welcome an employee once, when the account is first created active.
 
     Status changes do not call this helper.
@@ -190,6 +190,7 @@ def queue_employee_activation(db: Session, user: User) -> None:
         "hospital_name": hospital_name,
         "account_status": "Active",
         "login_url": _frontend("/login"),
+        "initial_password": (initial_password or "").strip(),
     }
     try:
         with db.begin_nested():
@@ -235,6 +236,12 @@ def employee_activation_still_allowed(db: Session, job: EmailJob, context: dict)
             return "Account is not an active hospital employee"
     else:
         return "Unknown employee activation email"
+    password = context.get("initial_password") or ""
+    if password:
+        from hash import verify_password
+
+        if not verify_password(password, user.password):
+            return "Initial password is no longer valid"
     return None
 
 

@@ -11,6 +11,15 @@
   Hospital: {{ hospital_name }}<br>
   Status: {{ account_status }}
 </p>
+{% if initial_password | default('') %}
+<p>
+  Sign-in email: {{ employee_email }}<br>
+  Password: {{ initial_password }}
+</p>
+<p>Change this password after you sign in. Do not share it.</p>
+{% else %}
+<p>Use the password set when your account was created.</p>
+{% endif %}
 <p><a href="{{ login_url }}">Sign in to SaffoCare</a></p>
-<p>Use the password set when your account was created. For help, contact your hospital administrator.</p>
+<p>For help, contact your hospital administrator.</p>
 {% endblock %}

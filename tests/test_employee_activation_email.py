@@ -50,8 +50,8 @@ class EmployeeActivationEmailTests(unittest.TestCase):
         queue_job.return_value = SimpleNamespace(id=21)
         user = _user()
         db = _db(SimpleNamespace(name="City Hospital"))
-        queue_employee_activation(db, user)
-        queue_employee_activation(db, user)
+        queue_employee_activation(db, user, "TempPass1")
+        queue_employee_activation(db, user, "TempPass1")
         self.assertEqual(queue_job.call_count, 2)
         first = queue_job.call_args_list[0].kwargs
         second = queue_job.call_args_list[1].kwargs
@@ -59,7 +59,8 @@ class EmployeeActivationEmailTests(unittest.TestCase):
         self.assertEqual(first["template_name"], "auth/hospital_employee_activation.html")
         self.assertEqual(first["idempotency_key"], "employee_activation:8")
         self.assertEqual(second["idempotency_key"], first["idempotency_key"])
-        self.assertNotIn("password", first["template_context"])
+        self.assertEqual(first["template_context"]["initial_password"], "TempPass1")
+        self.assertEqual(first["template_context"]["employee_email"], "nurse@hospital.test")
         self.assertEqual(first["template_context"]["hospital_name"], "City Hospital")
         self.assertEqual(first["template_context"]["tenant_id"], 4)
 
