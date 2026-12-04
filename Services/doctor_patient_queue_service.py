@@ -189,6 +189,17 @@ def finalize_consultation(
 
     queue.status = QueueStatus.COMPLETED
     queue.consultation_completed_at = now
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    queue_patient_event(
+        db,
+        patient_id=appointment.patient_id,
+        job_type="opd_consultation_completed",
+        template_name="opd/consultation_completed.html",
+        subject="SaffoCare consultation completed",
+        idempotency_key=f"opd_consultation:{appointment.id}",
+        details={"appointment_uid": appointment.appointment_uid or ""},
+    )
     if updated_by is not None:
         queue.updated_by = updated_by
 

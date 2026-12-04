@@ -3,6 +3,5 @@ __pycache__/
 *.pyc
 *.pyo
 .venv/
-venv/
 uploads/
 private_uploads/

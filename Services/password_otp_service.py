@@ -184,4 +184,8 @@ def confirm_password_otp(db: Session, verification_token: str, password: str, co
     user.password = hash_password(password)
     user.token_version = int(user.token_version or 0) + 1
     token.used_at = now
+    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_password_changed_email
+
+    queue_password_changed_email(db, user)
     db.commit()
+    dispatch_admin_emails(db)

@@ -191,6 +191,22 @@ def _renewal_loop() -> None:
             logger.exception("Subscription renewal billing failed")
         finally:
             db.close()
+
+        reminder_db = SessionLocal()
+        try:
+            from Services.hospital_admin_email_service import (
+                dispatch_admin_emails,
+                queue_appointment_reminders,
+            )
+
+            queue_appointment_reminders(reminder_db)
+            reminder_db.commit()
+            dispatch_admin_emails(reminder_db)
+        except Exception:
+            reminder_db.rollback()
+            logger.exception("Appointment reminder emails failed")
+        finally:
+            reminder_db.close()
         threading.Event().wait(3600)
 
 

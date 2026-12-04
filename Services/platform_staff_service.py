@@ -79,7 +79,13 @@ def create_platform_staff(db: Session, data: PlatformStaffCreate, actor: User) -
         is_active=True,
     )
     db.add(new_user)
+    db.flush()
+    new_user.role_obj = role
+    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_employee_activation
+
+    queue_employee_activation(db, new_user, data.password)
     db.commit()
+    dispatch_admin_emails(db)
     db.refresh(new_user)
 
     audit_service.log_event(

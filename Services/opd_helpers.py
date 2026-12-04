@@ -243,6 +243,24 @@ def record_payment(
         recorded_by=recorded_by,
     )
     db.add(txn)
+    db.flush()
+    if amount and amount > 0:
+        from Services.hospital_admin_email_service import queue_patient_event
+
+        queue_patient_event(
+            db,
+            patient_id=visit.patient_id,
+            job_type="opd_payment_receipt",
+            template_name="billing/opd_payment_receipt.html",
+            subject="SaffoCare OPD payment receipt",
+            idempotency_key=f"opd_receipt:{txn.id}",
+            details={
+                "amount": f"INR {amount:,.2f}",
+                "bill_number": visit.bill_number or "",
+                "paid_at": txn.paid_at.isoformat() if txn.paid_at else "",
+                "payment_mode": mode,
+            },
+        )
     new_paid = round((visit.paid_amount or 0) + amount, 2)
     visit.paid_amount = new_paid
     visit.payment_mode = mode

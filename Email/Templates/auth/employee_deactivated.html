@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Hello {{ employee_name }},</p>
+<p>Your account at <strong>{{ organization_name }}</strong> is now inactive. You will not be able to sign in until an administrator activates it again.</p>
+<p>
+  Name: {{ employee_name }}<br>
+  Email: {{ employee_email }}<br>
+  {% if employee_id %}Employee ID: {{ employee_id }}<br>{% endif %}
+  Role: {{ role_name }}<br>
+  {% if department_name %}Department: {{ department_name }}<br>{% endif %}
+  Organization: {{ organization_name }}<br>
+  Status: {{ account_status }}
+</p>
+<p>For help, contact your administrator.</p>
+{% endblock %}
