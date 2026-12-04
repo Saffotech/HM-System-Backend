@@ -313,6 +313,8 @@ def activate_staff(
         _block_self_action(actor.id, user_id, "deactivate")
 
     user = _get_staff_or_404(db, user_id)
+    department_id = user.department_id
+    role_name = _role_name(user)
     if not is_active:
         assert_can_deactivate_staff(
             caller_role_name(actor),
@@ -320,6 +322,10 @@ def activate_staff(
         )
     user.is_active = is_active
     db.commit()
+    if role_name == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(user.tenant_id, department_id)
 
     status = "activated" if is_active else "deactivated"
     refreshed = _get_staff_or_404(db, user_id)
@@ -349,6 +355,8 @@ def update_staff(
     actor: User,
 ) -> StaffDetailOut:
     user = _get_staff_or_404(db, user_id)
+    previous_department_id = user.department_id
+    previous_role_name = _role_name(user)
     updates = data.model_dump(exclude_unset=True)
 
     if not updates:
@@ -434,6 +442,14 @@ def update_staff(
         ) from None
 
     refreshed = _get_staff_or_404(db, user_id)
+    if previous_role_name == "doctor" or _role_name(refreshed) == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(
+            refreshed.tenant_id,
+            previous_department_id,
+            refreshed.department_id,
+        )
     if "role_id" in updates:
         new_role = refreshed.role_obj.name if refreshed.role_obj else "updated"
         notify_staff_admin_update_if_inbox(
@@ -472,9 +488,15 @@ def delete_staff(db: Session, user_id: int, actor: User) -> dict:
         caller_role_name(actor),
         caller_role_name(user),
     )
+    department_id = user.department_id
+    role_name = _role_name(user)
     user.deleted_at = datetime.now(IST)
     user.is_active = False
     db.commit()
+    if role_name == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(user.tenant_id, department_id)
 
     refreshed = _get_staff_or_404(db, user_id)
     notify_staff_admin_update_if_inbox(

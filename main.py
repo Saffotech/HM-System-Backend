@@ -134,6 +134,7 @@ from Routers.opd_billing_notification_router import (
 )
 from Routers.roles import router as roles_router
 from Routers.tenant_router import router as tenant_router
+from Routers.public_hospital_router import router as public_hospital_router
 from Routers.lead_router import router as lead_router
 from Routers.registration_router import router as registration_router
 from Routers.legal_case_router import router as legal_case_router
@@ -286,6 +287,7 @@ app.include_router(lab_router)
 app.include_router(lab_technician_profile_router)
 app.include_router(lab_technician_notification_router)
 app.include_router(tenant_router)
+app.include_router(public_hospital_router)
 app.include_router(lead_router)
 app.include_router(registration_router)
 app.include_router(legal_case_router)

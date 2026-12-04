@@ -846,6 +846,10 @@ def update_settings(
     row.updated_by = actor.id
 
     db.commit()
+    if "pricing" in requested and actor.tenant_id is not None:
+        from redis_client import invalidate_doctor_directories
+
+        invalidate_doctor_directories(actor.tenant_id)
     db.refresh(row)
 
     if disabled_labels:

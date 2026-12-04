@@ -173,6 +173,10 @@ def register_staff(db: Session, data: UserCreate, actor: User) -> dict:
 
     db.commit()
     db.refresh(new_user)
+    if role.name == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(actor.tenant_id, new_user.department_id)
 
     audit_service.log_event(
         db,

@@ -8,6 +8,14 @@ TRIAL_PERIODS = ("None", "14 days", "30 days", "60 days")
 TENANT_STATUSES = ("Active", "Trial", "Suspended")
 
 
+class PublicHospitalOut(BaseModel):
+    """Active hospital shown on the public registration screen."""
+
+    id: int
+    name: str
+    code: str
+
+
 class TenantRegisterRequest(BaseModel):
     name: str = Field(..., max_length=200)
     code: str = Field(..., max_length=50)
