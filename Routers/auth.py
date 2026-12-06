@@ -38,9 +38,21 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 
 
 def _permissions_for_user(user: User, db: Session) -> list[str]:
-    from Services.tenant_permission_service import permission_names_for_user
+    from Services.module_access_service import resolve_access
 
-    return permission_names_for_user(db, user)
+    return list(resolve_access(db, user)["permissions"])
+
+
+def _module_access_payload(user: User, db: Session) -> dict:
+    from Services.module_access_service import access_payload
+
+    access = access_payload(db, user)
+    return {
+        "primary_role": access["primary_role"],
+        "primary_module": access["primary_module"],
+        "grants": access["grants"],
+        "allowed_modules": access["allowed_modules"],
+    }
 
 def _hospital_blocked(user: User) -> bool:
     role_name = user.role_obj.name if user.role_obj else ""
@@ -82,6 +94,7 @@ def _issue_token_pair(user: User, db: Session) -> dict:
         "user_id": user.id,
         "tenant_id": user.tenant_id,
         "hospital": _hospital_payload(user),
+        **_module_access_payload(user, db),
     }
 
 
@@ -367,4 +380,5 @@ def get_me(
         "permissions": _permissions_for_user(user, db),
         "tenant_id": user.tenant_id,
         "hospital": _hospital_payload(user),
+        **_module_access_payload(user, db),
     }

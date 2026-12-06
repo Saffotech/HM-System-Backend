@@ -87,13 +87,30 @@ def get_current_user(
 
 
 def _permissions_for_user(user: User, db: Session | None = None) -> list[str]:
-    if db is not None and user.tenant_id is not None:
-        from Services.tenant_permission_service import permission_names_for_user
+    if db is not None:
+        from Services.module_access_service import resolve_access
 
-        return permission_names_for_user(db, user)
+        return list(resolve_access(db, user)["permissions"])
     if not user.role_obj:
         return []
     return [p.name for p in (user.role_obj.permissions or [])]
+
+
+class RequireModule:
+    """Allow the call when the primary role or an extra grant includes this desk."""
+
+    def __init__(self, module_key: str):
+        self.module_key = module_key
+
+    def __call__(self, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> User:
+        from Services.module_access_service import user_has_module
+
+        if not user_has_module(db, user, self.module_key):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Module access denied: {self.module_key}",
+            )
+        return user
 
 
 # Checks permission against live role permissions (DB), with JWT as fallback.

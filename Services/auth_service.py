@@ -176,6 +176,10 @@ def register_staff(db: Session, data: UserCreate, actor: User) -> dict:
         ensure_employee_id(db, new_user, profile)
 
     new_user.role_obj = role
+    if data.module_keys:
+        from Services.module_access_service import replace_user_grants
+
+        replace_user_grants(db, new_user, data.module_keys)
     from Services.hospital_admin_email_service import dispatch_admin_emails, queue_employee_activation
 
     queue_employee_activation(db, new_user, data.password)

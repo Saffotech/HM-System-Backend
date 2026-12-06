@@ -19,6 +19,7 @@ def _build_client() -> redis.Redis:
         socket_timeout=settings.REDIS_SOCKET_TIMEOUT_SECONDS,
         socket_connect_timeout=settings.REDIS_CONNECT_TIMEOUT_SECONDS,
         health_check_interval=30,
+        max_connections=20,
     )
 
 

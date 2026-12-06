@@ -17,6 +17,7 @@ class UserCreate(BaseModel):
     emergency_contact_phone: Optional[str] = Field(None, max_length=20)
     medical_license_number: Optional[str] = Field(None, max_length=100)
     consultation_fee: Optional[float] = Field(None, ge=0)
+    module_keys: Optional[List[str]] = None
 
 
 class PatientSelfRegister(BaseModel):

@@ -379,8 +379,10 @@ def update_staff(
     previous_department_id = user.department_id
     previous_role_name = _role_name(user)
     updates = data.model_dump(exclude_unset=True)
+    module_keys = updates.pop("module_keys", None) if "module_keys" in updates else None
+    modules_sent = "module_keys" in data.model_fields_set
 
-    if not updates:
+    if not updates and not modules_sent:
         raise HTTPException(status_code=400, detail="No fields to update")
 
     audit_details: dict = {"email": user.email}
@@ -452,6 +454,11 @@ def update_staff(
         user.role_obj = effective_role
 
     _apply_account_profile_updates(db, user, effective_role_name, updates)
+    if modules_sent:
+        from Services.module_access_service import replace_user_grants
+
+        user.role_obj = effective_role
+        replace_user_grants(db, user, module_keys or [])
 
     try:
         db.commit()
