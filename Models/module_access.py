@@ -35,6 +35,7 @@ class UserModuleDepartment(Base):
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
     module_key = Column(String(32), nullable=False)
     department_id = Column(Integer, ForeignKey("departments.id"), nullable=False, index=True)
+    is_selected = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     __table_args__ = (

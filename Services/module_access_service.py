@@ -393,19 +393,95 @@ def sync_department_assignments(
             UserModuleDepartment.user_id == user.id,
             UserModuleDepartment.module_key == key,
         ).delete(synchronize_session=False)
-        for department_id in cleaned:
+        for index, department_id in enumerate(cleaned):
             db.add(
                 UserModuleDepartment(
                     user_id=user.id,
                     tenant_id=user.tenant_id,
                     module_key=key,
                     department_id=department_id,
+                    is_selected=index == 0,
                     created_at=now,
                     updated_at=now,
                 )
             )
+    _clear_invalid_selections(db, user)
     db.flush()
     _drop_cache(user.tenant_id, user.id)
+
+
+def _clear_invalid_selections(db: Session, user: User) -> None:
+    """Drop a selected flag when that department is no longer assigned."""
+    rows = (
+        db.query(UserModuleDepartment)
+        .filter(UserModuleDepartment.user_id == user.id)
+        .order_by(UserModuleDepartment.module_key.asc(), UserModuleDepartment.id.asc())
+        .all()
+    )
+    by_module: dict[str, list[UserModuleDepartment]] = {}
+    for row in rows:
+        by_module.setdefault(row.module_key, []).append(row)
+    for group in by_module.values():
+        selected = [row for row in group if row.is_selected]
+        if len(selected) == 1:
+            continue
+        for row in group:
+            row.is_selected = False
+        if len(group) == 1:
+            group[0].is_selected = True
+
+
+def set_active_department(db: Session, user: User, module_key: str, department_id: int) -> dict:
+    """Remember which assigned department this person is viewing. Does not change assignments."""
+    key = (module_key or "").strip().lower()
+    if key not in MODULE_DEPARTMENT_KIND:
+        raise HTTPException(status_code=422, detail=f"Module '{module_key}' does not take a department")
+    if not user_has_module(db, user, key):
+        raise HTTPException(status_code=403, detail="Module access denied")
+    if department_id not in assigned_department_ids(db, user, key):
+        raise HTTPException(status_code=400, detail="That department is not assigned for this module")
+    _validate_module_departments(db, user, key, [department_id])
+    rows = (
+        db.query(UserModuleDepartment)
+        .filter(UserModuleDepartment.user_id == user.id, UserModuleDepartment.module_key == key)
+        .all()
+    )
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        row.is_selected = row.department_id == department_id
+        row.updated_at = now
+    db.flush()
+    _drop_cache(user.tenant_id, user.id)
+    return access_payload(db, user)
+
+
+def active_department_id(db: Session, user: User, module_key: str) -> int | None:
+    row = (
+        db.query(UserModuleDepartment.department_id)
+        .filter(
+            UserModuleDepartment.user_id == user.id,
+            UserModuleDepartment.tenant_id == user.tenant_id,
+            UserModuleDepartment.module_key == module_key,
+            UserModuleDepartment.is_selected.is_(True),
+        )
+        .order_by(UserModuleDepartment.id.asc())
+        .first()
+    )
+    return row[0] if row else None
+
+
+def granted_department_id(db: Session, user_id: int, module_key: str, primary_role: str) -> int | None:
+    """Selected department when this desk is extra. Primary job keeps its own lists."""
+    from Models.user import User as UserModel
+
+    user = db.query(UserModel).filter(UserModel.id == user_id).first()
+    if user is None or caller_role_name(user) == primary_role:
+        return None
+    return active_department_id(db, user, module_key)
+
+
+def module_write_allowed(db: Session, user: User, module_key: str) -> bool:
+    return module_for_role(caller_role_name(user)) == module_key and user_has_module(db, user, module_key)
 
 
 def department_assignment_payload(db: Session, user: User) -> dict[str, list[dict]]:
@@ -426,6 +502,7 @@ def department_assignment_payload(db: Session, user: User) -> dict[str, list[dic
                 "name": department.name,
                 "code": department.code,
                 "kind": department.kind or "doctor",
+                "selected": bool(assignment.is_selected),
             }
         )
     return grouped
@@ -469,7 +546,21 @@ def access_payload(db: Session, user: User) -> dict:
         "department": _department_payload(user),
         "departments": departments,
         "department_assignments": department_assignment_payload(db, user),
+        "active_departments": _active_department_map(db, user),
     }
+
+
+def _active_department_map(db: Session, user: User) -> dict[str, dict | None]:
+    grouped = department_assignment_payload(db, user)
+    active: dict[str, dict | None] = {}
+    for key, items in grouped.items():
+        chosen = next((item for item in items if item.get("selected")), None)
+        if chosen is None:
+            active[key] = None
+            continue
+        mode = "edit" if module_write_allowed(db, user, key) else "view"
+        active[key] = {**chosen, "mode": mode}
+    return active
 
 
 def revoke_user_grant(db: Session, user: User, module_key: str) -> list[str]:

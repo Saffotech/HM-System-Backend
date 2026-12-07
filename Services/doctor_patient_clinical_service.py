@@ -25,19 +25,22 @@ from Services.nurse_nursing_notes_service import (
 
 
 def get_assigned_patient_ids(db: Session, doctor_id: int) -> set[int]:
-    """Patient IDs linked to the doctor via OPD appointments or IPD admissions."""
-    opd_ids = {
-        row[0]
-        for row in db.query(Appointment.patient_id)
-        .filter(Appointment.doctor_id == doctor_id)
-        .all()
-    }
-    ipd_ids = {
-        row[0]
-        for row in db.query(IpdAdmission.patient_id)
-        .filter(IpdAdmission.doctor_id == doctor_id)
-        .all()
-    }
+    """Patient IDs linked to the doctor, or to the selected department for an extra Doctor desk."""
+    from Services.module_access_service import granted_department_id
+
+    department_id = granted_department_id(db, doctor_id, "doctor", "doctor")
+    opd_filter = (
+        Appointment.department_id == department_id
+        if department_id is not None
+        else Appointment.doctor_id == doctor_id
+    )
+    ipd_filter = (
+        IpdAdmission.department_id == department_id
+        if department_id is not None
+        else IpdAdmission.doctor_id == doctor_id
+    )
+    opd_ids = {row[0] for row in db.query(Appointment.patient_id).filter(opd_filter).all()}
+    ipd_ids = {row[0] for row in db.query(IpdAdmission.patient_id).filter(ipd_filter).all()}
     return opd_ids | ipd_ids
 
 

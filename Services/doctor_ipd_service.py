@@ -79,6 +79,20 @@ def list_doctor_ipd_admissions_service(
             Patient.is_active.is_(True),
         )
     )
+    from Models.user import User
+    from Services.module_access_service import active_department_id
+    from Services.role_policy import caller_role_name
+
+    doctor = db.query(User).filter(User.id == doctor_id).first()
+    active = active_department_id(db, doctor, "doctor") if doctor is not None else None
+    if active is not None and doctor is not None and caller_role_name(doctor) != "doctor":
+        query = (
+            db.query(IpdAdmission)
+            .join(Patient, IpdAdmission.patient_id == Patient.id)
+            .filter(IpdAdmission.department_id == active, Patient.is_active.is_(True))
+        )
+    elif active is not None:
+        query = query.filter(IpdAdmission.department_id == active)
     if db_status:
         query = query.filter(IpdAdmission.status == db_status)
 

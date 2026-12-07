@@ -13,6 +13,7 @@ from Services.module_access_service import (
     active_departments,
     hospital_catalog,
     module_for_role,
+    set_active_department,
     replace_user_grants,
     revoke_user_grant,
     set_hospital_modules,
@@ -31,6 +32,11 @@ class HospitalModuleChange(BaseModel):
 
 class HospitalModulesUpdate(BaseModel):
     modules: list[HospitalModuleChange] = Field(..., min_length=1)
+
+
+class ActiveDepartmentUpdate(BaseModel):
+    module_key: str
+    department_id: int
 
 
 class StaffModulesUpdate(BaseModel):
@@ -100,6 +106,16 @@ def my_modules(db: Session = Depends(get_db), actor: User = Depends(get_current_
         .first()
     )
     return access_payload(db, user)
+
+
+@router.put("/me/active-department")
+def put_my_active_department(
+    data: ActiveDepartmentUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_user),
+):
+    """Switch the department this person is viewing. Assignments stay unchanged."""
+    return set_active_department(db, actor, data.module_key, data.department_id)
 
 
 @router.get("/staff/{user_id}")

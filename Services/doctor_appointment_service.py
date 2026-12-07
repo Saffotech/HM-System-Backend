@@ -46,11 +46,24 @@ def mark_past_scheduled_as_no_show(
 
 
 def _doctor_appointments_query(db: Session, doctor_id: int):
-    """Doctor-visible appointments only — excludes no_show (DB-only status)."""
-    return db.query(Appointment).filter(
-        Appointment.doctor_id == doctor_id,
-        Appointment.status != AppointmentStatus.no_show,
-    )
+    """Appointments for the doctor's active department. Excludes no_show."""
+    from Models.user import User
+    from Services.module_access_service import active_department_id
+    from Services.role_policy import caller_role_name
+
+    query = db.query(Appointment).filter(Appointment.status != AppointmentStatus.no_show)
+    user = db.query(User).filter(User.id == doctor_id).first()
+    active = active_department_id(db, user, "doctor") if user is not None else None
+    primary = user is not None and caller_role_name(user) == "doctor"
+    if primary:
+        query = query.filter(Appointment.doctor_id == doctor_id)
+        if active is not None:
+            query = query.filter(Appointment.department_id == active)
+    elif active is not None:
+        query = query.filter(Appointment.department_id == active)
+    else:
+        query = query.filter(Appointment.doctor_id == doctor_id)
+    return query
 
 
 def get_today_appointments_service(db: Session, doctor_id: int) -> list[dict]:
@@ -70,10 +83,18 @@ def get_today_appointments_service(db: Session, doctor_id: int) -> list[dict]:
     opd_patient_ids = {item.get("patient_id") for item in opd_items if item.get("patient_id")}
 
     try:
+        from Services.module_access_service import granted_department_id
+
+        department_id = granted_department_id(db, doctor_id, "doctor", "doctor")
+        admission_filter = (
+            IpdAdmission.department_id == department_id
+            if department_id is not None
+            else IpdAdmission.doctor_id == doctor_id
+        )
         admissions = (
             db.query(IpdAdmission)
             .filter(
-                IpdAdmission.doctor_id == doctor_id,
+                admission_filter,
                 IpdAdmission.status == "admitted",
             )
             .order_by(IpdAdmission.admitted_at.desc())

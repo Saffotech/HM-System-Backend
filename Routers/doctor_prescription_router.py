@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 from database import get_db
-from dependencies import get_current_user, PermissionChecker
+from dependencies import ViewOnlyGuard, get_current_user, PermissionChecker
 from Models.user import User
 from Schemas.doctor_prescription_schema import (
     PrescriptionCreate,
@@ -37,6 +37,7 @@ def create_prescription(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("prescriptions:create")),
 ):
     prescription = create_prescription_service(
@@ -128,6 +129,7 @@ def update_prescription(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("prescriptions:update")),
 ):
     prescription = update_prescription_service(

@@ -107,14 +107,14 @@ def resolve_lab_department_id(
 def require_lab_tech_department_id(user: User) -> int:
     from sqlalchemy.orm import object_session
 
-    from Services.module_access_service import assigned_department_ids
+    from Services.module_access_service import active_department_id
     from Services.role_policy import caller_role_name
 
     db = object_session(user)
     if db is not None:
-        assigned = assigned_department_ids(db, user, "lab")
-        if assigned:
-            return assigned[0]
+        selected = active_department_id(db, user, "lab")
+        if selected is not None:
+            return selected
     if caller_role_name(user) == "lab_technician" and user.department_id:
         return user.department_id
     raise HTTPException(

@@ -28,6 +28,8 @@ from Services.module_access_service import (  # noqa: E402
     resolve_access,
     revoke_user_grant,
     set_hospital_modules,
+    module_write_allowed,
+    set_active_department,
     sync_department_assignments,
     sync_grants_for_role,
 )
@@ -368,3 +370,32 @@ def test_module_department_is_saved_without_changing_the_person(db):
     revoke_user_grant(db, person, "doctor")
     db.commit()
     assert "doctor" not in access_payload(db, person)["department_assignments"]
+    assert "doctor" not in access_payload(db, person)["active_departments"]
+
+
+def test_active_department_switches_without_changing_assignments(db):
+    from Services.lab_department_helpers import require_lab_tech_department_id
+    from Services.module_access_service import access_payload
+
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    hospital_id = person.tenant_id
+    lab_a = Department(tenant_id=hospital_id, name="Laboratory", code="LAB", kind="lab", is_active=True)
+    lab_b = Department(tenant_id=hospital_id, name="Radiology", code="RAD", kind="lab", is_active=True)
+    db.add_all([lab_a, lab_b])
+    db.flush()
+    general = person.department_id
+    sync_department_assignments(db, person, {"lab"}, {"lab": [lab_a.id, lab_b.id]})
+    db.commit()
+    assert require_lab_tech_department_id(person) == lab_a.id
+    set_active_department(db, person, "lab", lab_b.id)
+    db.commit()
+    db.refresh(person)
+    assert person.department_id == general
+    assert require_lab_tech_department_id(person) == lab_b.id
+    payload = access_payload(db, person)
+    assert payload["active_departments"]["lab"]["id"] == lab_b.id
+    assert payload["active_departments"]["lab"]["mode"] == "edit"
+    assert [item["id"] for item in payload["department_assignments"]["lab"]] == [lab_a.id, lab_b.id]
+    assert module_write_allowed(db, person, "doctor") is False
+    with pytest.raises(HTTPException):
+        set_active_department(db, person, "lab", 999999)

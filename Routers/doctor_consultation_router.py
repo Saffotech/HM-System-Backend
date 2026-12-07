@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from database import get_db
-from dependencies import PermissionChecker, get_current_user
+from dependencies import PermissionChecker, ViewOnlyGuard, get_current_user
 from Models.user import User
 from Schemas.doctor_consultation_schema import (
     ConsultationContextResponse,
@@ -59,6 +59,7 @@ def save_consultation(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("appointments:update")),
 ):
     result = save_consultation_service(

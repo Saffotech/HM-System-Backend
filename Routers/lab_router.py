@@ -15,6 +15,7 @@ from database import get_db
 from Models.user import User
 
 from dependencies import (
+    ViewOnlyGuard,
     get_current_user,
     PermissionChecker,
 )
@@ -150,6 +151,7 @@ def sample_collected(
     _: bool = Depends(
         PermissionChecker("lab:update")
     ),
+    view_only: User = Depends(ViewOnlyGuard("lab")),
 ):
     result = mark_sample_collected(
         db=db,
@@ -186,6 +188,7 @@ def processing(
     _: bool = Depends(
         PermissionChecker("lab:update")
     ),
+    view_only: User = Depends(ViewOnlyGuard("lab")),
 ):
     """Deprecated: processing status removed. Returns sample_collected unchanged."""
     return mark_processing(
@@ -213,6 +216,7 @@ def create_report(
     _: bool = Depends(
         PermissionChecker("lab:upload_report")
     ),
+    view_only: User = Depends(ViewOnlyGuard("lab")),
 ):
     result = upload_report(
         db=db,
@@ -322,6 +326,7 @@ def complete_test(
     _: bool = Depends(
         PermissionChecker("lab:update")
     ),
+    view_only: User = Depends(ViewOnlyGuard("lab")),
 ):
     result = mark_completed(
         db=db,
@@ -359,6 +364,7 @@ def upload_lab_report_file(
     _: bool = Depends(
         PermissionChecker("lab:upload_report")
     ),
+    view_only: User = Depends(ViewOnlyGuard("lab")),
 ):
     result = upload_report_file(
         db=db,

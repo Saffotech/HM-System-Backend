@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from database import get_db
-from dependencies import PermissionChecker, get_current_user
+from dependencies import PermissionChecker, ViewOnlyGuard, get_current_user
 from Models.user import User
 from Schemas.doctor_profile_schema import (
     DoctorProfileImageResponse,
@@ -39,6 +39,7 @@ def update_doctor_profile(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("doctor_profile:update")),
 ):
     result = service.update_doctor_profile(db, current_user, data)
@@ -62,6 +63,7 @@ def upload_doctor_profile_image(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("doctor_profile:upload_image")),
 ):
     result = service.upload_profile_image(db, current_user, file)
@@ -83,6 +85,7 @@ def delete_doctor_profile_image(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("doctor_profile:delete_image")),
 ):
     result = service.delete_profile_image(db, current_user)

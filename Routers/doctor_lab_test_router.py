@@ -30,7 +30,7 @@ from Services.doctor_lab_test_service import (
     get_doctor_lab_report_file_by_test_service,
 )
 
-from dependencies import get_current_user, PermissionChecker
+from dependencies import ViewOnlyGuard, get_current_user, PermissionChecker
 
 
 router = APIRouter(
@@ -53,6 +53,7 @@ def create_lab_test(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("lab:create")),
 ):
     result = create_lab_test_service(
@@ -117,6 +118,7 @@ def update_lab_test(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("lab:create")),
 ):
     result = update_lab_test_service(
@@ -149,6 +151,7 @@ def cancel_lab_test(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("lab:create")),
 ):
     result = cancel_lab_test_service(
