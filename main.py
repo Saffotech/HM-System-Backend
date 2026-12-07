@@ -25,6 +25,7 @@ from database import Base, SessionLocal, engine
 # Models registered for create_all / metadata (import side-effect)
 from Models import department, opd_billing, patient, role, user  # noqa: F401
 from Models.password_reset_token import PasswordResetToken  # noqa: F401
+from Models.module_access import TenantModuleSetting, UserModuleGrant  # noqa: F401
 from Models.audit_log import AuditLog  # noqa: F401
 from Models.lead import Lead, LeadActivity, ensure_activity_history_columns  # noqa: F401
 from Models.hospital_settings import HospitalSettings  # noqa: F401
@@ -67,6 +68,7 @@ from Models.nurse_other_visit import PatientOtherVisit  # noqa: F401
 from Models.pharmacy_dispensing import Dispensing, DispensingItem  # noqa: F401
 
 from Routers import auth
+from Routers.module_access_router import router as module_access_router
 from Routers.admin_router import router as admin_router
 from Routers.admin_profile_router import router as admin_profile_router
 from Routers.manager_reports_router import router as manager_reports_router
@@ -134,6 +136,7 @@ from Routers.opd_billing_notification_router import (
 )
 from Routers.roles import router as roles_router
 from Routers.tenant_router import router as tenant_router
+from Routers.public_hospital_router import router as public_hospital_router
 from Routers.lead_router import router as lead_router
 from Routers.registration_router import router as registration_router
 from Routers.legal_case_router import router as legal_case_router
@@ -251,6 +254,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(module_access_router)
 app.include_router(admin_router)
 app.include_router(admin_profile_router)
 app.include_router(manager_router)
@@ -302,6 +306,7 @@ app.include_router(lab_router)
 app.include_router(lab_technician_profile_router)
 app.include_router(lab_technician_notification_router)
 app.include_router(tenant_router)
+app.include_router(public_hospital_router)
 app.include_router(lead_router)
 app.include_router(registration_router)
 app.include_router(legal_case_router)

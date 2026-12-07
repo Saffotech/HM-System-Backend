@@ -57,6 +57,7 @@ class StaffUpdateRequest(BaseModel):
     shift_name: Optional[str] = Field(default=None, max_length=100)
     shift_start_time: Optional[str] = Field(default=None, max_length=10)
     shift_end_time: Optional[str] = Field(default=None, max_length=10)
+    module_keys: Optional[List[str]] = None
 
 
 class StaffActionResponse(BaseModel):

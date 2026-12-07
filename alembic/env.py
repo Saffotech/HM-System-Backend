@@ -68,6 +68,7 @@ from Models.nurse_shift_bed_allocation_history import NurseShiftBedAllocationHis
 from Models.nurse_workforce import NurseWorkforceRoster, NurseWorkforceShift  # noqa: F401
 from Models.tenant import Tenant  # noqa: F401
 from Models.password_reset_token import PasswordResetToken  # noqa: F401
+from Models.module_access import TenantModuleSetting, UserModuleGrant  # noqa: F401
 from Email.Models.email_job import EmailJob  # noqa: F401
 from client_documents.Models.models import (  # noqa: F401
     DocumentReviewHistory,

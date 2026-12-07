@@ -14,6 +14,13 @@ from Schemas.department_schema import (
     DepartmentUpdate,
 )
 from Services import audit_service
+from config import settings
+from redis_client import (
+    departments_key,
+    invalidate_department_lists,
+    invalidate_doctor_directory,
+    read_through,
+)
 
 
 def _to_out(dept: Department) -> DepartmentOut:
@@ -64,21 +71,53 @@ def _normalize_department_code(code: Optional[str]) -> Optional[str]:
     return code
 
 
+def _admin_variant(is_active: Optional[bool]) -> str:
+    if is_active is True:
+        return "admin:active"
+    if is_active is False:
+        return "admin:inactive"
+    return "admin:all"
+
+
+def _admin_department_list(value) -> bool:
+    if not isinstance(value, list):
+        return False
+    required = {"id", "name", "code", "description", "kind", "is_active"}
+    for item in value:
+        if not isinstance(item, dict) or not required.issubset(item):
+            return False
+        if type(item["id"]) is not int or not isinstance(item["name"], str):
+            return False
+        if item["kind"] not in ("doctor", "lab"):
+            return False
+        if type(item["is_active"]) is not bool:
+            return False
+    return True
+
+
 def list_departments(
     db: Session,
     is_active: Optional[bool] = None,
 ) -> list[DepartmentOut]:
+    tenant_id = db.info.get("tenant_id")
 
-    query = db.query(Department)
+    def load() -> list[dict]:
+        query = db.query(Department)
+        if is_active is not None:
+            query = query.filter(Department.is_active.is_(is_active))
+        rows = query.order_by(Department.name).all()
+        return [_to_out(dept).model_dump(mode="json") for dept in rows]
 
-    if is_active is not None:
-        query = query.filter(
-            Department.is_active.is_(is_active)
-        )
+    if not tenant_id:
+        return [DepartmentOut.model_validate(item) for item in load()]
 
-    rows = query.order_by(Department.name).all()
-
-    return [_to_out(dept) for dept in rows]
+    cached = read_through(
+        departments_key(int(tenant_id), _admin_variant(is_active)),
+        settings.CACHE_TTL_DEPARTMENTS_SECONDS,
+        load,
+        _admin_department_list,
+    )
+    return [DepartmentOut.model_validate(item) for item in cached]
 
 
 def get_department_by_id(
@@ -162,6 +201,9 @@ def create_department(
     except Exception:
         db.rollback()
         raise
+
+    invalidate_department_lists(actor.tenant_id)
+    invalidate_doctor_directory(actor.tenant_id, dept.id)
 
     audit_service.log_event(
         db,
@@ -263,6 +305,9 @@ def update_department(
     except Exception:
         db.rollback()
         raise
+
+    invalidate_department_lists(actor.tenant_id)
+    invalidate_doctor_directory(actor.tenant_id, dept.id)
 
     audit_service.log_event(
         db,

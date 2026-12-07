@@ -21,6 +21,8 @@ from Models.user import User
 from Schemas.opd_schema import AppointmentCreate, CollectPayment, VisitBillingFields
 from Schemas.patient_portal_schema import PatientBookAppointment, PatientPayAppointment
 from Services import appointment_service, opd_service, opd_settings_service
+from config import settings
+from redis_client import departments_key, doctors_key, read_through
 
 
 def require_patient_user(user: User) -> None:
@@ -45,25 +47,75 @@ def patient_for_user(db: Session, user: User) -> Patient:
     return patient
 
 
+def _patient_department_list(value) -> bool:
+    if not isinstance(value, dict) or not isinstance(value.get("departments"), list):
+        return False
+    for item in value["departments"]:
+        if not isinstance(item, dict) or set(item) != {"id", "name", "code"}:
+            return False
+        if type(item["id"]) is not int:
+            return False
+        if not isinstance(item["name"], str) or not isinstance(item["code"], (str, type(None))):
+            return False
+    return True
+
+
+def _doctor_directory(value) -> bool:
+    if not isinstance(value, dict) or not isinstance(value.get("department"), str):
+        return False
+    doctors = value.get("doctors")
+    if not isinstance(doctors, list):
+        return False
+    required = {"id", "name", "department_id", "department_name", "consultation_fee"}
+    for item in doctors:
+        if not isinstance(item, dict) or not required.issubset(item):
+            return False
+        if type(item["id"]) is not int or type(item["department_id"]) is not int:
+            return False
+    return True
+
+
 def list_departments(db: Session, user: User) -> dict:
     patient_for_user(db, user)
-    rows = (
-        db.query(Department)
-        .filter(Department.is_active.is_(True), Department.kind == "doctor")
-        .order_by(Department.name)
-        .all()
+
+    def load() -> dict:
+        rows = (
+            db.query(Department)
+            .filter(Department.is_active.is_(True), Department.kind == "doctor")
+            .order_by(Department.name)
+            .all()
+        )
+        return {
+            "departments": [
+                {"id": row.id, "name": row.name, "code": row.code}
+                for row in rows
+            ]
+        }
+
+    if user.tenant_id is None:
+        return load()
+    return read_through(
+        departments_key(user.tenant_id, "patient-booking"),
+        settings.CACHE_TTL_DEPARTMENTS_SECONDS,
+        load,
+        _patient_department_list,
     )
-    return {
-        "departments": [
-            {"id": row.id, "name": row.name, "code": row.code}
-            for row in rows
-        ]
-    }
 
 
 def list_doctors(db: Session, user: User, department_id: int) -> dict:
     patient_for_user(db, user)
-    return opd_service.list_department_doctors_with_fees(db, department_id)
+
+    def load() -> dict:
+        return opd_service.list_department_doctors_with_fees(db, department_id)
+
+    if user.tenant_id is None:
+        return load()
+    return read_through(
+        doctors_key(user.tenant_id, department_id),
+        settings.CACHE_TTL_DOCTORS_SECONDS,
+        load,
+        _doctor_directory,
+    )
 
 
 def list_slots(db: Session, user: User, doctor_id: int, department_id: int, day: str) -> dict:

@@ -20,6 +20,12 @@ from Schemas.tenant_schema import (
 from Services import audit_service
 from Services.invoice_service import create_first_invoice
 from Services.plan_service import price_for
+from config import settings
+from redis_client import (
+    hospitals_key,
+    invalidate_public_hospitals,
+    read_through,
+)
 from hash import hash_password
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -164,6 +170,7 @@ def register_tenant(db: Session, data: TenantRegisterRequest, actor: User, *, co
         queue_invoice(db, first_invoice)
     if commit:
         db.commit()
+        invalidate_public_hospitals()
         dispatch_admin_emails(db)
         db.refresh(tenant)
         db.refresh(admin)
@@ -289,6 +296,7 @@ def set_tenant_active(db: Session, actor: User, tenant_id: int, is_active: bool)
     if not is_active:
         tenant.tenant_status = "Suspended"
     db.commit()
+    invalidate_public_hospitals()
     db.refresh(tenant)
     admin = _admins_by_tenant(db, [tenant.id]).get(tenant.id)
     return _summary(tenant, admin)
@@ -311,6 +319,41 @@ def update_tenant(db: Session, actor: User, tenant_id: int, data: TenantUpdate) 
     elif plan_changed:
         tenant.subscription_amount = price_for(db, tenant.plan, tenant.billing_cycle)
     db.commit()
+    if "name" in updates:
+        invalidate_public_hospitals()
     db.refresh(tenant)
     admin = _admins_by_tenant(db, [tenant.id]).get(tenant.id)
     return _summary(tenant, admin)
+
+
+def _public_hospital_list(value) -> bool:
+    if not isinstance(value, list):
+        return False
+    for item in value:
+        if not isinstance(item, dict):
+            return False
+        if set(item) != {"id", "name", "code"}:
+            return False
+        if type(item["id"]) is not int or not isinstance(item["name"], str) or not isinstance(item["code"], str):
+            return False
+    return True
+
+
+def list_public_hospitals(db: Session) -> list[dict]:
+    """Active hospitals for the registration screen: id, name, and code only."""
+
+    def load() -> list[dict]:
+        rows = (
+            db.query(Tenant)
+            .filter(Tenant.is_active.is_(True))
+            .order_by(Tenant.name.asc(), Tenant.id.asc())
+            .all()
+        )
+        return [{"id": row.id, "name": row.name, "code": row.code} for row in rows]
+
+    return read_through(
+        hospitals_key(),
+        settings.CACHE_TTL_HOSPITALS_SECONDS,
+        load,
+        _public_hospital_list,
+    )

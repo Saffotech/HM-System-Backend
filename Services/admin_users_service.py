@@ -322,6 +322,8 @@ def activate_staff(
     )
     if locked is not None:
         user = locked
+    department_id = user.department_id
+    role_name = _role_name(user)
     if not is_active:
         assert_can_deactivate_staff(
             caller_role_name(actor),
@@ -339,6 +341,10 @@ def activate_staff(
         user.token_version = int(user.token_version or 0) + 1
         queue_employee_status_email(db, user)
     db.commit()
+    if role_name == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(user.tenant_id, department_id)
     if change is not None:
         dispatch_admin_emails(db)
 
@@ -370,9 +376,13 @@ def update_staff(
     actor: User,
 ) -> StaffDetailOut:
     user = _get_staff_or_404(db, user_id)
+    previous_department_id = user.department_id
+    previous_role_name = _role_name(user)
     updates = data.model_dump(exclude_unset=True)
+    module_keys = updates.pop("module_keys", None) if "module_keys" in updates else None
+    modules_sent = "module_keys" in data.model_fields_set
 
-    if not updates:
+    if not updates and not modules_sent:
         raise HTTPException(status_code=400, detail="No fields to update")
 
     audit_details: dict = {"email": user.email}
@@ -444,6 +454,11 @@ def update_staff(
         user.role_obj = effective_role
 
     _apply_account_profile_updates(db, user, effective_role_name, updates)
+    if modules_sent:
+        from Services.module_access_service import replace_user_grants
+
+        user.role_obj = effective_role
+        replace_user_grants(db, user, module_keys or [])
 
     try:
         db.commit()
@@ -455,6 +470,14 @@ def update_staff(
         ) from None
 
     refreshed = _get_staff_or_404(db, user_id)
+    if previous_role_name == "doctor" or _role_name(refreshed) == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(
+            refreshed.tenant_id,
+            previous_department_id,
+            refreshed.department_id,
+        )
     if "role_id" in updates:
         new_role = refreshed.role_obj.name if refreshed.role_obj else "updated"
         notify_staff_admin_update_if_inbox(
@@ -493,9 +516,15 @@ def delete_staff(db: Session, user_id: int, actor: User) -> dict:
         caller_role_name(actor),
         caller_role_name(user),
     )
+    department_id = user.department_id
+    role_name = _role_name(user)
     user.deleted_at = datetime.now(IST)
     user.is_active = False
     db.commit()
+    if role_name == "doctor":
+        from redis_client import invalidate_doctor_directory
+
+        invalidate_doctor_directory(user.tenant_id, department_id)
 
     refreshed = _get_staff_or_404(db, user_id)
     notify_staff_admin_update_if_inbox(

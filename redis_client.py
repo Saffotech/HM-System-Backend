@@ -19,6 +19,7 @@ def _build_client() -> redis.Redis:
         socket_timeout=settings.REDIS_SOCKET_TIMEOUT_SECONDS,
         socket_connect_timeout=settings.REDIS_CONNECT_TIMEOUT_SECONDS,
         health_check_interval=30,
+        max_connections=20,
     )
 
 
@@ -103,6 +104,59 @@ def cache_get_json(key: str) -> Any | None:
 
 def cache_set_json(key: str, value: Any, ttl_seconds: int) -> bool:
     return cache_set(key, json.dumps(value), ttl_seconds)
+
+
+def cache_delete_prefix(prefix: str) -> None:
+    """Delete keys that start with prefix. A failure is logged and ignored."""
+    client = get_client()
+    if client is None:
+        return
+    try:
+        keys = list(client.scan_iter(match=f"{prefix}*", count=100))
+        if keys:
+            client.delete(*keys)
+    except Exception:
+        logger.warning("Redis prefix delete failed prefix=%s", prefix)
+
+
+def read_through(key: str, ttl_seconds: int, load, valid) -> Any:
+    """Return a cached JSON value, or load it and store a copy.
+
+    A missing key, a broken value, or a Redis outage all fall through to load().
+    """
+    cached = cache_get_json(key)
+    if valid(cached):
+        return cached
+    if cached is not None:
+        cache_delete(key)
+    value = load()
+    cache_set_json(key, value, ttl_seconds)
+    return value
+
+
+def invalidate_public_hospitals() -> None:
+    cache_delete(hospitals_key())
+
+
+def invalidate_department_lists(tenant_id: int | None) -> None:
+    if not tenant_id:
+        return
+    for variant in ("admin:active", "admin:inactive", "admin:all", "patient-booking"):
+        cache_delete(departments_key(tenant_id, variant))
+
+
+def invalidate_doctor_directory(tenant_id: int | None, *department_ids: int | None) -> None:
+    if not tenant_id:
+        return
+    for department_id in department_ids:
+        if department_id is not None:
+            cache_delete(doctors_key(tenant_id, int(department_id)))
+
+
+def invalidate_doctor_directories(tenant_id: int | None) -> None:
+    if not tenant_id:
+        return
+    cache_delete_prefix(f"doctors:tenant:{int(tenant_id)}:")
 
 
 def hospitals_key() -> str:
