@@ -63,13 +63,10 @@ def _resolve_image_path(stored_path: str) -> Path:
     return candidate
 
 
-def _assert_nurse(user: User) -> None:
-    role_name = user.role_obj.name if user.role_obj else None
-    if role_name != NURSE_ROLE:
-        raise HTTPException(
-            status_code=403,
-            detail="Only nurses can access this endpoint",
-        )
+def _assert_nurse(db: Session, user: User) -> None:
+    from Services.module_access_service import assert_role_or_module
+
+    assert_role_or_module(db, user, NURSE_ROLE, "nurse", "Only nurses can access this endpoint")
 
 
 def _normalize_languages(languages: Optional[List[str]]) -> List[str]:
@@ -142,21 +139,21 @@ def _get_nurse_user(db: Session, user_id: int) -> User:
     )
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    _assert_nurse(user)
+    _assert_nurse(db, user)
     return user
 
 
-def _get_profile_or_404(user: User) -> NurseProfile:
+def _get_profile_or_404(db: Session, user: User) -> NurseProfile:
     profile = user.nurse_profile
-    if not profile:
-        raise HTTPException(
-            status_code=404,
-            detail="Nurse profile not found. Contact admin.",
-        )
-    return profile
+    if profile:
+        return profile
+    profile = create_empty_nurse_profile(db, user.id)
+    db.commit()
+    db.refresh(user)
+    return user.nurse_profile or profile
 
 
-def _to_response(user: User, profile: NurseProfile) -> NurseProfileResponse:
+def _to_response(db: Session, user: User, profile: NurseProfile) -> NurseProfileResponse:
     languages = profile.languages if isinstance(profile.languages, list) else []
 
     department = None
@@ -175,7 +172,9 @@ def _to_response(user: User, profile: NurseProfile) -> NurseProfileResponse:
             end_time=profile.shift_end_time,
         )
 
-    return NurseProfileResponse(
+    from Services.module_access_service import stamp_primary_profile
+
+    return stamp_primary_profile(db, user, NurseProfileResponse(
         user_id=user.id,
         first_name=user.first_name,
         last_name=user.last_name,
@@ -212,13 +211,13 @@ def _to_response(user: User, profile: NurseProfile) -> NurseProfileResponse:
         last_login=user.last_login,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
-    )
+    ))
 
 
 def get_nurse_profile(db: Session, current_user: User) -> NurseProfileResponse:
     user = _get_nurse_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
-    return _to_response(user, profile)
+    profile = _get_profile_or_404(db, user)
+    return _to_response(db, user, profile)
 
 
 def update_nurse_profile(
@@ -227,7 +226,7 @@ def update_nurse_profile(
     data: NurseProfileUpdate,
 ) -> NurseProfileResponse:
     user = _get_nurse_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
     updates = data.model_dump(exclude_unset=True)
 
     if not updates:
@@ -273,10 +272,10 @@ def update_nurse_profile(
 
     db.commit()
     user = _get_nurse_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
 
     logger.info("Nurse %s updated profile", current_user.id)
-    return _to_response(user, profile)
+    return _to_response(db, user, profile)
 
 
 def upload_profile_image(
@@ -285,7 +284,7 @@ def upload_profile_image(
     file: UploadFile,
 ) -> dict:
     user = _get_nurse_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
 
     if not file.filename:
         raise HTTPException(status_code=400, detail="Uploaded file must include a filename")
@@ -354,7 +353,7 @@ def upload_profile_image(
 
 def delete_profile_image(db: Session, current_user: User) -> dict:
     user = _get_nurse_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
 
     if not profile.profile_image:
         raise HTTPException(status_code=404, detail="No profile image to delete")

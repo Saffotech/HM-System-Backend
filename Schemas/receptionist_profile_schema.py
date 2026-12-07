@@ -46,6 +46,10 @@ class ReceptionistProfileResponse(BaseModel):
 
     department: Optional[DepartmentInfo] = None
     role: Optional[RoleInfo] = None
+    role_display: Optional[str] = None
+    primary_role: Optional[str] = None
+    primary_role_label: Optional[str] = None
+    extra_modules: List[dict] = Field(default_factory=list)
 
     employee_id: Optional[str] = None
     qualification: Optional[str] = None

@@ -145,10 +145,48 @@ def set_hospital_modules(db: Session, tenant_id: int, modules: list[dict]) -> li
     return hospital_catalog(db, tenant_id)
 
 
+# Doctor and lab desks are tied to a department. The others are not.
+MODULE_DEPARTMENT_KIND = {"doctor": "doctor", "lab": "lab"}
+
+
+def active_departments(db: Session, tenant_id: int) -> list[dict]:
+    from Models.department import Department
+
+    rows = (
+        db.query(Department)
+        .filter(Department.tenant_id == tenant_id, Department.is_active.is_(True))
+        .order_by(Department.name.asc())
+        .all()
+    )
+    return [
+        {"id": row.id, "name": row.name, "code": row.code, "kind": row.kind or "doctor"}
+        for row in rows
+    ]
+
+
+def _department_payload(user: User) -> dict | None:
+    department = getattr(user, "department", None)
+    if department is None:
+        return None
+    return {
+        "id": department.id,
+        "name": department.name,
+        "code": department.code,
+        "kind": department.kind or "doctor",
+    }
+
+
 def hospital_catalog(db: Session, tenant_id: int) -> list[dict]:
     enabled = enabled_module_keys(db, tenant_id)
     return [
-        {"key": key, "label": MODULE_LABELS[key], "role_name": role, "enabled": key in enabled}
+        {
+            "key": key,
+            "label": MODULE_LABELS[key],
+            "role_name": role,
+            "enabled": key in enabled,
+            "needs_department": key in MODULE_DEPARTMENT_KIND,
+            "department_kind": MODULE_DEPARTMENT_KIND.get(key),
+        }
         for key, role in MODULE_ROLES.items()
     ]
 
@@ -168,6 +206,7 @@ def _compute(db: Session, user: User) -> dict:
     grant_rows = (
         db.query(UserModuleGrant.module_key)
         .filter(UserModuleGrant.user_id == user.id, UserModuleGrant.tenant_id == user.tenant_id)
+        .order_by(UserModuleGrant.id.asc())
         .all()
     )
     grants = [row[0] for row in grant_rows if row[0] in enabled and row[0] != primary_module]
@@ -208,12 +247,130 @@ def user_has_module(db: Session, user: User, module_key: str) -> bool:
     return any(item["key"] == module_key for item in resolve_access(db, user)["allowed_modules"])
 
 
+_PRIMARY_PROFILE_ATTR = {
+    "doctor": "doctor_profile",
+    "nurse": "nurse_profile",
+    "opd_billing": "opd_billing_profile",
+    "ipd": "ipd_profile",
+    "pharmacist": "pharmacist_profile",
+    "receptionist": "receptionist_profile",
+    "lab_technician": "lab_technician_profile",
+}
+
+
+def primary_profile_view(db: Session, user: User) -> dict:
+    """Job details always come from the primary role, even on another module's profile."""
+    role_name = caller_role_name(user)
+    module_key = module_for_role(role_name)
+    label = MODULE_LABELS.get(module_key) or (role_name or "")
+    attr = _PRIMARY_PROFILE_ATTR.get(role_name)
+    profile = getattr(user, attr, None) if attr else None
+    languages = []
+    if profile is not None and isinstance(getattr(profile, "languages", None), list):
+        languages = list(profile.languages)
+    shift = None
+    if profile is not None:
+        shift = {
+            "name": getattr(profile, "shift_name", None),
+            "start_time": getattr(profile, "shift_start_time", None),
+            "end_time": getattr(profile, "shift_end_time", None),
+        }
+    access = resolve_access(db, user)
+    return {
+        "employee_id": getattr(profile, "employee_id", None) if profile is not None else None,
+        "joining_date": getattr(profile, "joining_date", None) if profile is not None else None,
+        "qualification": getattr(profile, "qualification", None) if profile is not None else None,
+        "experience_years": getattr(profile, "experience_years", None) if profile is not None else None,
+        "bio": getattr(profile, "bio", None) if profile is not None else None,
+        "languages": languages,
+        "shift": shift,
+        "role_display": f"{label} · Primary" if label else None,
+        "primary_role": role_name or None,
+        "primary_role_label": label or None,
+        "extra_modules": [
+            {"key": item["key"], "label": item["label"]}
+            for item in access["allowed_modules"]
+            if item.get("source") == "grant"
+        ],
+    }
+
+
+def stamp_primary_profile(db: Session, user: User, response):
+    info = primary_profile_view(db, user)
+    for key in ("employee_id", "joining_date", "qualification", "experience_years", "bio"):
+        if hasattr(response, key) and info.get(key) is not None:
+            setattr(response, key, info[key])
+    if info["languages"] and hasattr(response, "languages"):
+        response.languages = info["languages"]
+    if info["shift"] and hasattr(response, "shift"):
+        current = response.shift
+        shift_cls = current.__class__ if current is not None else None
+        if shift_cls is not None and any(info["shift"].values()):
+            response.shift = shift_cls(**info["shift"])
+    response.role_display = info["role_display"]
+    response.primary_role = info["primary_role"]
+    response.primary_role_label = info["primary_role_label"]
+    response.extra_modules = info["extra_modules"]
+    return response
+
+
 def access_payload(db: Session, user: User) -> dict:
     resolved = resolve_access(db, user)
+    departments = active_departments(db, user.tenant_id) if user.tenant_id is not None else []
     return {
         "user_id": user.id,
         "primary_role": resolved["primary_role"],
         "primary_module": resolved["primary_module"],
         "grants": resolved["grants"],
         "allowed_modules": resolved["allowed_modules"],
+        "department": _department_payload(user),
+        "departments": departments,
     }
+
+
+def revoke_user_grant(db: Session, user: User, module_key: str) -> list[str]:
+    """Remove one extra desk. The primary role cannot be removed this way."""
+    key = (module_key or "").strip().lower()
+    if key not in MODULE_ROLES:
+        raise HTTPException(status_code=422, detail=f"Unknown module '{module_key}'")
+    if key == module_for_role(caller_role_name(user)):
+        raise HTTPException(status_code=400, detail="The primary role cannot be removed")
+    current = [
+        row[0]
+        for row in db.query(UserModuleGrant.module_key)
+        .filter(UserModuleGrant.user_id == user.id, UserModuleGrant.module_key == key)
+        .all()
+    ]
+    if not current:
+        raise HTTPException(status_code=404, detail="That module is not granted")
+    return replace_user_grants(
+        db,
+        user,
+        [
+            row[0]
+            for row in db.query(UserModuleGrant.module_key)
+            .filter(UserModuleGrant.user_id == user.id, UserModuleGrant.module_key != key)
+            .order_by(UserModuleGrant.id.asc())
+            .all()
+        ],
+    )
+
+
+def sync_grants_for_role(db: Session, user: User) -> None:
+    """Drop extra desks that no longer make sense after the job title changes."""
+    role_name = caller_role_name(user)
+    query = db.query(UserModuleGrant).filter(UserModuleGrant.user_id == user.id)
+    if role_name not in set(MODULE_ROLES.values()):
+        query.delete(synchronize_session=False)
+    else:
+        primary = module_for_role(role_name)
+        query.filter(UserModuleGrant.module_key == primary).delete(synchronize_session=False)
+    db.flush()
+    _drop_cache(user.tenant_id, user.id)
+
+
+def assert_role_or_module(db: Session, user: User, role_name: str, module_key: str, detail: str) -> None:
+    """Allow the primary job title or a granted desk for that module."""
+    if caller_role_name(user) == role_name or user_has_module(db, user, module_key):
+        return
+    raise HTTPException(status_code=403, detail=detail)

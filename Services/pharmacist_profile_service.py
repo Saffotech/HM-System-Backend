@@ -65,13 +65,12 @@ def _resolve_image_path(stored_path: str) -> Path:
     return candidate
 
 
-def _assert_pharmacist(user: User) -> None:
-    role_name = user.role_obj.name if user.role_obj else None
-    if role_name != PHARMACIST_ROLE:
-        raise HTTPException(
-            status_code=403,
-            detail="Only pharmacists can access this endpoint",
-        )
+def _assert_pharmacist(db: Session, user: User) -> None:
+    from Services.module_access_service import assert_role_or_module
+
+    assert_role_or_module(
+        db, user, PHARMACIST_ROLE, "pharmacy", "Only pharmacists can access this endpoint"
+    )
 
 
 def _normalize_languages(languages: Optional[List[str]]) -> List[str]:
@@ -145,21 +144,21 @@ def _get_pharmacist_user(db: Session, user_id: int) -> User:
         raise HTTPException(status_code=404, detail="User not found")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is inactive")
-    _assert_pharmacist(user)
+    _assert_pharmacist(db, user)
     return user
 
 
-def _get_profile_or_404(user: User) -> PharmacistProfile:
+def _get_profile_or_404(db: Session, user: User) -> PharmacistProfile:
     profile = user.pharmacist_profile
-    if not profile:
-        raise HTTPException(
-            status_code=404,
-            detail="Pharmacist profile not found. Contact admin.",
-        )
-    return profile
+    if profile:
+        return profile
+    profile = create_empty_pharmacist_profile(db, user.id)
+    db.commit()
+    db.refresh(user)
+    return user.pharmacist_profile or profile
 
 
-def _to_response(user: User, profile: PharmacistProfile) -> PharmacistProfileResponse:
+def _to_response(db: Session, user: User, profile: PharmacistProfile) -> PharmacistProfileResponse:
     languages = profile.languages if isinstance(profile.languages, list) else []
 
     department = None
@@ -178,7 +177,9 @@ def _to_response(user: User, profile: PharmacistProfile) -> PharmacistProfileRes
             end_time=profile.shift_end_time,
         )
 
-    return PharmacistProfileResponse(
+    from Services.module_access_service import stamp_primary_profile
+
+    return stamp_primary_profile(db, user, PharmacistProfileResponse(
         user_id=user.id,
         first_name=user.first_name,
         last_name=user.last_name,
@@ -215,15 +216,15 @@ def _to_response(user: User, profile: PharmacistProfile) -> PharmacistProfileRes
         last_login=user.last_login,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
-    )
+    ))
 
 
 def get_pharmacist_profile(
     db: Session, current_user: User
 ) -> PharmacistProfileResponse:
     user = _get_pharmacist_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
-    return _to_response(user, profile)
+    profile = _get_profile_or_404(db, user)
+    return _to_response(db, user, profile)
 
 
 def update_pharmacist_profile(
@@ -232,7 +233,7 @@ def update_pharmacist_profile(
     data: PharmacistProfileUpdate,
 ) -> PharmacistProfileResponse:
     user = _get_pharmacist_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
     updates = data.model_dump(exclude_unset=True)
 
     if not updates:
@@ -278,10 +279,10 @@ def update_pharmacist_profile(
 
     db.commit()
     user = _get_pharmacist_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
 
     logger.info("Pharmacist %s updated profile", current_user.id)
-    return _to_response(user, profile)
+    return _to_response(db, user, profile)
 
 
 def upload_profile_image(
@@ -290,7 +291,7 @@ def upload_profile_image(
     file: UploadFile,
 ) -> dict:
     user = _get_pharmacist_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
 
     if not file.filename:
         raise HTTPException(
@@ -366,7 +367,7 @@ def upload_profile_image(
 
 def delete_profile_image(db: Session, current_user: User) -> dict:
     user = _get_pharmacist_user(db, current_user.id)
-    profile = _get_profile_or_404(user)
+    profile = _get_profile_or_404(db, user)
 
     if not profile.profile_image:
         raise HTTPException(status_code=404, detail="No profile image to delete")

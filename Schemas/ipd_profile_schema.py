@@ -142,6 +142,10 @@ class IpdProfileResponse(BaseModel):
     profile_completion_percentage: int = 0
     is_active: bool = True
     role: Optional[RoleInfo] = None
+    role_display: Optional[str] = None
+    primary_role: Optional[str] = None
+    primary_role_label: Optional[str] = None
+    extra_modules: List[dict] = Field(default_factory=list)
     department: Optional[DepartmentInfo] = None
     shift: Optional[ShiftInfo] = None
     address: Optional[AddressInfo] = None
