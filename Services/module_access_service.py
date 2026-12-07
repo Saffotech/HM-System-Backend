@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from Models.module_access import TenantModuleSetting, UserModuleGrant
+from Models.module_access import TenantModuleSetting, UserModuleDepartment, UserModuleGrant
 from Models.role import Role
 from Models.user import User
 from Services.role_policy import caller_role_name
@@ -236,7 +236,13 @@ def resolve_access(db: Session, user: User) -> dict:
 
     key = _cache_key(user.tenant_id, user.id)
     cached = cache_get_json(key)
-    if isinstance(cached, dict) and "allowed_modules" in cached and "permissions" in cached:
+    role_name = caller_role_name(user)
+    if (
+        isinstance(cached, dict)
+        and "allowed_modules" in cached
+        and "permissions" in cached
+        and cached.get("primary_role") == (role_name or None)
+    ):
         return cached
     resolved = _compute(db, user)
     cache_set_json(key, resolved, CACHE_TTL_SECONDS)
@@ -258,13 +264,16 @@ _PRIMARY_PROFILE_ATTR = {
 }
 
 
+def _primary_profile_row(user: User, attr: str | None):
+    return getattr(user, attr, None) if attr else None
+
+
 def primary_profile_view(db: Session, user: User) -> dict:
     """Job details always come from the primary role, even on another module's profile."""
     role_name = caller_role_name(user)
     module_key = module_for_role(role_name)
     label = MODULE_LABELS.get(module_key) or (role_name or "")
-    attr = _PRIMARY_PROFILE_ATTR.get(role_name)
-    profile = getattr(user, attr, None) if attr else None
+    profile = _primary_profile_row(user, _PRIMARY_PROFILE_ATTR.get(role_name))
     languages = []
     if profile is not None and isinstance(getattr(profile, "languages", None), list):
         languages = list(profile.languages)
@@ -295,6 +304,16 @@ def primary_profile_view(db: Session, user: User) -> dict:
     }
 
 
+def _shift_class(response):
+    field = response.__class__.model_fields.get("shift")
+    if field is None:
+        return None
+    for arg in getattr(field.annotation, "__args__", ()):
+        if isinstance(arg, type) and hasattr(arg, "model_fields"):
+            return arg
+    return None
+
+
 def stamp_primary_profile(db: Session, user: User, response):
     info = primary_profile_view(db, user)
     for key in ("employee_id", "joining_date", "qualification", "experience_years", "bio"):
@@ -302,16 +321,140 @@ def stamp_primary_profile(db: Session, user: User, response):
             setattr(response, key, info[key])
     if info["languages"] and hasattr(response, "languages"):
         response.languages = info["languages"]
-    if info["shift"] and hasattr(response, "shift"):
+    if info["shift"] and any(info["shift"].values()) and hasattr(response, "shift"):
         current = response.shift
-        shift_cls = current.__class__ if current is not None else None
-        if shift_cls is not None and any(info["shift"].values()):
+        shift_cls = current.__class__ if current is not None else _shift_class(response)
+        if shift_cls is not None:
             response.shift = shift_cls(**info["shift"])
     response.role_display = info["role_display"]
     response.primary_role = info["primary_role"]
     response.primary_role_label = info["primary_role_label"]
     response.extra_modules = info["extra_modules"]
     return response
+
+
+def _validate_module_departments(db: Session, user: User, module_key: str, department_ids: list[int]) -> list[int]:
+    from Models.department import Department
+
+    kind = MODULE_DEPARTMENT_KIND.get(module_key)
+    if kind is None:
+        raise HTTPException(status_code=422, detail=f"Module '{module_key}' does not take a department")
+    cleaned: list[int] = []
+    seen: set[int] = set()
+    for raw in department_ids:
+        if raw in seen:
+            continue
+        seen.add(raw)
+        cleaned.append(raw)
+    if not cleaned:
+        return []
+    rows = (
+        db.query(Department)
+        .filter(Department.id.in_(cleaned), Department.tenant_id == user.tenant_id)
+        .all()
+    )
+    found = {row.id: row for row in rows}
+    for department_id in cleaned:
+        row = found.get(department_id)
+        if row is None:
+            raise HTTPException(status_code=400, detail="Department is not in this hospital")
+        if not row.is_active:
+            raise HTTPException(status_code=400, detail=f"Department '{row.name}' is inactive")
+        if (row.kind or "doctor") != kind:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Department '{row.name}' does not match module '{module_key}'",
+            )
+    return cleaned
+
+
+def sync_department_assignments(
+    db: Session,
+    user: User,
+    held_modules: set[str],
+    assignments: dict[str, list[int]] | None,
+) -> None:
+    """Keep module departments. Never writes users.department_id."""
+    stale = db.query(UserModuleDepartment).filter(UserModuleDepartment.user_id == user.id)
+    if held_modules:
+        stale = stale.filter(UserModuleDepartment.module_key.notin_(held_modules))
+    stale.delete(synchronize_session=False)
+    if assignments is None:
+        db.flush()
+        _drop_cache(user.tenant_id, user.id)
+        return
+    now = datetime.now(timezone.utc)
+    for module_key, department_ids in assignments.items():
+        key = (module_key or "").strip().lower()
+        if key not in held_modules:
+            raise HTTPException(status_code=400, detail=f"Module '{key}' is not assigned to this person")
+        cleaned = _validate_module_departments(db, user, key, department_ids or [])
+        db.query(UserModuleDepartment).filter(
+            UserModuleDepartment.user_id == user.id,
+            UserModuleDepartment.module_key == key,
+        ).delete(synchronize_session=False)
+        for department_id in cleaned:
+            db.add(
+                UserModuleDepartment(
+                    user_id=user.id,
+                    tenant_id=user.tenant_id,
+                    module_key=key,
+                    department_id=department_id,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+    db.flush()
+    _drop_cache(user.tenant_id, user.id)
+
+
+def department_assignment_payload(db: Session, user: User) -> dict[str, list[dict]]:
+    from Models.department import Department
+
+    rows = (
+        db.query(UserModuleDepartment, Department)
+        .join(Department, Department.id == UserModuleDepartment.department_id)
+        .filter(UserModuleDepartment.user_id == user.id, UserModuleDepartment.tenant_id == user.tenant_id)
+        .order_by(UserModuleDepartment.module_key.asc(), UserModuleDepartment.id.asc())
+        .all()
+    )
+    grouped: dict[str, list[dict]] = {}
+    for assignment, department in rows:
+        grouped.setdefault(assignment.module_key, []).append(
+            {
+                "id": department.id,
+                "name": department.name,
+                "code": department.code,
+                "kind": department.kind or "doctor",
+            }
+        )
+    return grouped
+
+
+def assigned_department_ids(db: Session, user: User, module_key: str) -> list[int]:
+    rows = (
+        db.query(UserModuleDepartment.department_id)
+        .filter(
+            UserModuleDepartment.user_id == user.id,
+            UserModuleDepartment.tenant_id == user.tenant_id,
+            UserModuleDepartment.module_key == module_key,
+        )
+        .order_by(UserModuleDepartment.id.asc())
+        .all()
+    )
+    return [row[0] for row in rows]
+
+
+def user_ids_assigned_to_department(db: Session, module_key: str, department_id: int) -> list[int]:
+    rows = (
+        db.query(UserModuleDepartment.user_id)
+        .filter(
+            UserModuleDepartment.module_key == module_key,
+            UserModuleDepartment.department_id == department_id,
+        )
+        .all()
+    )
+    return [row[0] for row in rows]
 
 
 def access_payload(db: Session, user: User) -> dict:
@@ -325,6 +468,7 @@ def access_payload(db: Session, user: User) -> dict:
         "allowed_modules": resolved["allowed_modules"],
         "department": _department_payload(user),
         "departments": departments,
+        "department_assignments": department_assignment_payload(db, user),
     }
 
 
@@ -343,6 +487,10 @@ def revoke_user_grant(db: Session, user: User, module_key: str) -> list[str]:
     ]
     if not current:
         raise HTTPException(status_code=404, detail="That module is not granted")
+    db.query(UserModuleDepartment).filter(
+        UserModuleDepartment.user_id == user.id,
+        UserModuleDepartment.module_key == key,
+    ).delete(synchronize_session=False)
     return replace_user_grants(
         db,
         user,
@@ -365,6 +513,17 @@ def sync_grants_for_role(db: Session, user: User) -> None:
     else:
         primary = module_for_role(role_name)
         query.filter(UserModuleGrant.module_key == primary).delete(synchronize_session=False)
+    held = {
+        row.module_key
+        for row in db.query(UserModuleGrant).filter(UserModuleGrant.user_id == user.id).all()
+    }
+    primary = module_for_role(role_name)
+    if primary:
+        held.add(primary)
+    stale = db.query(UserModuleDepartment).filter(UserModuleDepartment.user_id == user.id)
+    if held:
+        stale = stale.filter(UserModuleDepartment.module_key.notin_(held))
+    stale.delete(synchronize_session=False)
     db.flush()
     _drop_cache(user.tenant_id, user.id)
 

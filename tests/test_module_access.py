@@ -12,7 +12,8 @@ from sqlalchemy.orm import sessionmaker
 for module in pkgutil.iter_modules(Models.__path__):
     importlib.import_module("Models." + module.name)
 
-from Models.module_access import TenantModuleSetting, UserModuleGrant  # noqa: E402
+from Models.department import Department  # noqa: E402
+from Models.module_access import TenantModuleSetting, UserModuleDepartment, UserModuleGrant  # noqa: E402
 from Models.role import (  # noqa: E402
     Permission,
     Role,
@@ -27,6 +28,7 @@ from Services.module_access_service import (  # noqa: E402
     resolve_access,
     revoke_user_grant,
     set_hospital_modules,
+    sync_department_assignments,
     sync_grants_for_role,
 )
 from hash import hash_password  # noqa: E402
@@ -44,6 +46,8 @@ def db():
         User.__table__,
         TenantModuleSetting.__table__,
         UserModuleGrant.__table__,
+        Department.__table__,
+        UserModuleDepartment.__table__,
         TenantRolePermissionState.__table__,
         TenantRolePermission.__table__,
     ):
@@ -236,3 +240,131 @@ def test_cached_access_follows_a_role_change(db, monkeypatch):
     assert second["primary_module"] == "doctor"
     assert "doctor:view" in second["permissions"]
     assert "lab:view" not in second["permissions"]
+
+
+def test_departments_follow_module_and_hospital(db):
+    from Models.department import Department
+    from Services.module_access_service import access_payload, hospital_catalog
+
+    hospital = db.query(Tenant).filter(Tenant.code == "GL").one()
+    other = db.query(Tenant).filter(Tenant.code == "OT").one()
+    db.add_all([
+        Department(tenant_id=hospital.id, name="Cardiology", code="CARD", kind="doctor", is_active=True),
+        Department(tenant_id=hospital.id, name="Closed Unit", code="OLD", kind="doctor", is_active=False),
+        Department(tenant_id=hospital.id, name="Laboratory", code="LAB", kind="lab", is_active=True),
+        Department(tenant_id=other.id, name="Other Cardiology", code="OC", kind="doctor", is_active=True),
+    ])
+    db.commit()
+    catalog = {item["key"]: item for item in hospital_catalog(db, hospital.id)}
+    assert catalog["doctor"]["needs_department"] is True
+    assert catalog["doctor"]["department_kind"] == "doctor"
+    assert catalog["lab"]["department_kind"] == "lab"
+    assert catalog["opd"]["needs_department"] is False
+    assert catalog["nurse"]["department_kind"] is None
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    cardio = db.query(Department).filter(Department.code == "CARD").one()
+    person.department = cardio
+    payload = access_payload(db, person)
+    assert payload["department"]["name"] == "Cardiology"
+    assert payload["department"]["kind"] == "doctor"
+    assert {row["name"] for row in payload["departments"]} == {"Cardiology", "Laboratory"}
+
+
+def test_other_module_profile_shows_primary_job_and_extra_desk(db, monkeypatch):
+    from datetime import date
+
+    from Schemas.opd_billing_profile_schema import (
+        AddressInfo,
+        EmergencyContactInfo,
+        OpdBillingProfileResponse,
+    )
+    from Services.module_access_service import primary_profile_view, stamp_primary_profile
+
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    replace_user_grants(db, person, ["opd"])
+    db.commit()
+
+    class PrimaryJob:
+        employee_id = "SC-1002"
+        joining_date = date(2024, 6, 1)
+        qualification = "BSc"
+        experience_years = 4
+        bio = "Lab desk"
+        languages = ["English"]
+        shift_name = "Morning"
+        shift_start_time = "08:00"
+        shift_end_time = "16:00"
+
+    monkeypatch.setattr(
+        "Services.module_access_service._primary_profile_row",
+        lambda user, attr: PrimaryJob(),
+    )
+    view = primary_profile_view(db, person)
+    assert view["role_display"] == "Lab Technician · Primary"
+    assert view["extra_modules"] == [{"key": "opd", "label": "OPD"}]
+    assert view["employee_id"] == "SC-1002"
+    assert view["joining_date"] == date(2024, 6, 1)
+
+    screen = OpdBillingProfileResponse(
+        user_id=person.id,
+        first_name="Ananya",
+        last_name=None,
+        email="ananya@example.com",
+        address=AddressInfo(),
+        emergency_contact=EmergencyContactInfo(),
+        employee_id=None,
+        joining_date=None,
+        shift=None,
+    )
+    stamped = stamp_primary_profile(db, person, screen)
+    assert stamped.role_display == "Lab Technician · Primary"
+    assert stamped.extra_modules[0]["label"] == "OPD"
+    assert stamped.employee_id == "SC-1002"
+    assert stamped.joining_date == date(2024, 6, 1)
+    assert stamped.shift.name == "Morning"
+    assert stamped.shift.start_time == "08:00"
+
+
+def test_module_department_is_saved_without_changing_the_person(db):
+    from Services.lab_department_helpers import require_lab_tech_department_id
+    from Services.module_access_service import access_payload
+    from Services.opd_helpers import get_doctor_in_department
+
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    hospital_id = person.tenant_id
+    other = db.query(Tenant).filter(Tenant.code == "OT").one()
+    cardio = Department(tenant_id=hospital_id, name="Cardiology", code="CARD", kind="doctor", is_active=True)
+    laboratory = Department(tenant_id=hospital_id, name="Laboratory", code="LAB", kind="lab", is_active=True)
+    closed = Department(tenant_id=hospital_id, name="Old Lab", code="OLD", kind="lab", is_active=False)
+    foreign = Department(tenant_id=other.id, name="Other Cardio", code="OC", kind="doctor", is_active=True)
+    db.add_all([cardio, laboratory, closed, foreign])
+    db.flush()
+    person.department_id = laboratory.id
+    replace_user_grants(db, person, ["doctor"])
+    sync_department_assignments(
+        db,
+        person,
+        {"lab", "doctor"},
+        {"doctor": [cardio.id], "lab": [laboratory.id]},
+    )
+    db.commit()
+    db.refresh(person)
+    assert person.department_id == laboratory.id
+    payload = access_payload(db, person)
+    assert payload["department_assignments"]["doctor"][0]["name"] == "Cardiology"
+    assert payload["department_assignments"]["lab"][0]["code"] == "LAB"
+    assert get_doctor_in_department(db, person.id, cardio.id).id == person.id
+    assert require_lab_tech_department_id(person) == laboratory.id
+
+    with pytest.raises(HTTPException):
+        sync_department_assignments(db, person, {"lab", "doctor"}, {"doctor": [laboratory.id]})
+    with pytest.raises(HTTPException):
+        sync_department_assignments(db, person, {"lab", "doctor"}, {"lab": [closed.id]})
+    with pytest.raises(HTTPException):
+        sync_department_assignments(db, person, {"lab", "doctor"}, {"doctor": [foreign.id]})
+    with pytest.raises(HTTPException):
+        sync_department_assignments(db, person, {"lab"}, {"doctor": [cardio.id]})
+
+    revoke_user_grant(db, person, "doctor")
+    db.commit()
+    assert "doctor" not in access_payload(db, person)["department_assignments"]

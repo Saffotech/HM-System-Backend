@@ -97,8 +97,13 @@ Do not call a different profile URL when the header module changes. Do not build
 
 Show `department.name` on the person. That is not the picker list. `department` is null when the person has no department.
 
-Saving extra modules does not change the department. The save body is still:
+Saving extra modules does not change the person's general department. When Lab or Doctor is selected, send the picked department ids:
 
 ```json
-{ "module_keys": ["opd", "doctor"] }
+{
+  "module_keys": ["opd", "doctor"],
+  "department_assignments": { "doctor": [3] }
+}
 ```
+
+The next staff read includes `department_assignments` so the dropdown can show the saved choice. The signed-in person loads the same data from `GET /api/modules/me`.

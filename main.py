@@ -25,7 +25,7 @@ from database import Base, SessionLocal, engine
 # Models registered for create_all / metadata (import side-effect)
 from Models import department, opd_billing, patient, role, user  # noqa: F401
 from Models.password_reset_token import PasswordResetToken  # noqa: F401
-from Models.module_access import TenantModuleSetting, UserModuleGrant  # noqa: F401
+from Models.module_access import TenantModuleSetting, UserModuleDepartment, UserModuleGrant  # noqa: F401
 from Models.audit_log import AuditLog  # noqa: F401
 from Models.lead import Lead, LeadActivity, ensure_activity_history_columns  # noqa: F401
 from Models.hospital_settings import HospitalSettings  # noqa: F401

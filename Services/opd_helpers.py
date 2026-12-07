@@ -86,6 +86,8 @@ def get_department(db: Session, department_id: int) -> Department:
 
 
 def get_doctor_in_department(db: Session, doctor_id: int, department_id: int) -> User:
+    from Services.module_access_service import user_ids_assigned_to_department
+
     doctor = (
         db.query(User)
         .join(Role, User.role_id == Role.id)
@@ -97,6 +99,12 @@ def get_doctor_in_department(db: Session, doctor_id: int, department_id: int) ->
         )
         .first()
     )
+    if doctor is None and doctor_id in user_ids_assigned_to_department(db, "doctor", department_id):
+        doctor = (
+            db.query(User)
+            .filter(User.id == doctor_id, User.is_active.is_(True), User.deleted_at.is_(None))
+            .first()
+        )
     if not doctor:
         raise HTTPException(status_code=404, detail="Doctor not found in the selected department")
     return doctor
@@ -104,6 +112,8 @@ def get_doctor_in_department(db: Session, doctor_id: int, department_id: int) ->
 
 def list_doctors_in_department(db: Session, department_id: int) -> Tuple[Department, list[User]]:
     dept = get_department(db, department_id)
+    from Services.module_access_service import user_ids_assigned_to_department
+
     doctors = (
         db.query(User)
         .join(Role, User.role_id == Role.id)
@@ -114,6 +124,17 @@ def list_doctors_in_department(db: Session, department_id: int) -> Tuple[Departm
         )
         .all()
     )
+    extra_ids = [
+        user_id
+        for user_id in user_ids_assigned_to_department(db, "doctor", department_id)
+        if user_id not in {doctor.id for doctor in doctors}
+    ]
+    if extra_ids:
+        doctors.extend(
+            db.query(User)
+            .filter(User.id.in_(extra_ids), User.is_active.is_(True), User.deleted_at.is_(None))
+            .all()
+        )
     return dept, doctors
 
 

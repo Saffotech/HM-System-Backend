@@ -5,15 +5,18 @@ from sqlalchemy.orm import Session, joinedload
 
 from Models.user import User
 from Services import audit_service
+from Services.role_policy import caller_role_name
 from Services.module_access_service import (
     access_payload,
     assert_can_manage_grants,
     assert_can_manage_hospital_modules,
     active_departments,
     hospital_catalog,
+    module_for_role,
     replace_user_grants,
     revoke_user_grant,
     set_hospital_modules,
+    sync_department_assignments,
 )
 from database import get_db
 from dependencies import get_current_user
@@ -32,6 +35,7 @@ class HospitalModulesUpdate(BaseModel):
 
 class StaffModulesUpdate(BaseModel):
     module_keys: list[str] = Field(default_factory=list)
+    department_assignments: dict[str, list[int]] | None = None
 
 
 def _staff_in_hospital(db: Session, actor: User, user_id: int) -> User:
@@ -78,6 +82,26 @@ def update_hospital_modules(
     return {"modules": modules}
 
 
+def _held_modules(user: User, grants: list[str]) -> set[str]:
+    held = set(grants)
+    primary = module_for_role(caller_role_name(user))
+    if primary:
+        held.add(primary)
+    return held
+
+
+@router.get("/me")
+def my_modules(db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    """The signed-in person's own modules. Not the admin staff route."""
+    user = (
+        db.query(User)
+        .options(joinedload(User.department), joinedload(User.role_obj))
+        .filter(User.id == actor.id)
+        .first()
+    )
+    return access_payload(db, user)
+
+
 @router.get("/staff/{user_id}")
 def get_staff_modules(user_id: int, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     assert_can_manage_grants(actor)
@@ -95,6 +119,7 @@ def put_staff_modules(
     assert_can_manage_grants(actor)
     user = _staff_in_hospital(db, actor, user_id)
     grants = replace_user_grants(db, user, data.module_keys)
+    sync_department_assignments(db, user, _held_modules(user, grants), data.department_assignments)
     audit_service.log_event(
         db,
         actor=actor,

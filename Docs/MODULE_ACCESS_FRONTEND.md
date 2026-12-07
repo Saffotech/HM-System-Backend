@@ -111,14 +111,17 @@ When the admin turns on Doctor, show departments whose `kind` is `doctor`. When 
 }
 ```
 
-`department` is null when this person has no department. Use it to show the department already saved on the account. The grant save body is still only `module_keys`. This response does not change the person's department.
+`department` is the person's general department. `department_assignments` is the department saved for Lab or Doctor, for example `{ "lab": [{ "id": 8, "name": "Laboratory", "code": "LAB", "kind": "lab" }] }`. Saving modules does not change the general department.
 
 Save replaces the extra grants. It does not change the job title.
 
 `PUT /api/modules/staff/12`
 
 ```json
-{ "module_keys": ["opd", "ipd"] }
+{
+  "module_keys": ["opd", "lab"],
+  "department_assignments": { "lab": [8], "doctor": [3] }
+}
 ```
 
 Send only the extra desks that should stay on. An empty array clears every extra desk. The response is the updated access payload. Use it to refresh the row.
@@ -150,7 +153,9 @@ Omit `module_keys` and the person only has the primary role. The primary role is
 
 ## Staff edit
 
-`PATCH /api/users/{user_id}` accepts optional `module_keys` with the other staff fields.
+`GET /api/modules/me` returns the same shape for the signed-in person. Staff screens use this. They do not call the admin staff route.
+
+`PATCH /api/users/{user_id}` accepts optional `module_keys` with the other staff fields. Department picks go on `PUT /api/modules/staff/{user_id}`.
 
 - Field omitted: grants stay as they are.
 - Field present: grants are replaced, same rules as `PUT /api/modules/staff/{user_id}`.
