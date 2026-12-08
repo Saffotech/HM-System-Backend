@@ -687,6 +687,12 @@ def _load_related_maps(
     return patients, doctors, departments
 
 
+def _doctor_label(db: Session, doctor, department_id: int | None) -> str:
+    from Services.module_access_service import clinician_label
+
+    return clinician_label(db, doctor, "doctor", department_id)
+
+
 def _appointment_out(
     db: Session,
     apt: Appointment,
@@ -713,7 +719,7 @@ def _appointment_out(
         patient_name=h.display_name(patient.first_name, patient.last_name) if patient else "",
         patient_uid=patient.patient_uid if patient else "",
         doctor_id=apt.doctor_id,
-        doctor_name=h.display_name(doctor.first_name, doctor.last_name, prefix="Dr. ") if doctor else "",
+        doctor_name=_doctor_label(db, doctor, apt.department_id),
         department_id=apt.department_id,
         department_name=dept.name if dept else "",
         scheduled_at=apt.scheduled_at.isoformat() if apt.scheduled_at else "",

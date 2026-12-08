@@ -355,7 +355,20 @@ def test_module_department_is_saved_without_changing_the_person(db):
     payload = access_payload(db, person)
     assert payload["department_assignments"]["doctor"][0]["name"] == "Cardiology"
     assert payload["department_assignments"]["lab"][0]["code"] == "LAB"
+    from Services.module_access_service import view_department_ids
+
+    from Services.opd_helpers import list_doctors_in_department
+
+    assert view_department_ids(db, person, "doctor") == [cardio.id]
     assert get_doctor_in_department(db, person.id, cardio.id).id == person.id
+    _, listed = list_doctors_in_department(db, cardio.id)
+    assert person.id in {doctor.id for doctor in listed}
+    from Services.module_access_service import clinician_available, clinician_label
+
+    assert module_write_allowed(db, person, "doctor") is True
+    assert access_payload(db, person)["active_departments"]["doctor"]["mode"] == "edit"
+    assert clinician_available(db, person.id, "doctor", cardio.id) is True
+    assert clinician_label(db, person, "doctor", cardio.id).startswith("Dr. ")
     assert require_lab_tech_department_id(person) == laboratory.id
 
     with pytest.raises(HTTPException):
@@ -369,6 +382,8 @@ def test_module_department_is_saved_without_changing_the_person(db):
 
     revoke_user_grant(db, person, "doctor")
     db.commit()
+    assert clinician_available(db, person.id, "doctor", cardio.id) is False
+    assert clinician_label(db, person, "doctor", cardio.id) == "Doctor not available"
     assert "doctor" not in access_payload(db, person)["department_assignments"]
     assert "doctor" not in access_payload(db, person)["active_departments"]
 
@@ -396,6 +411,10 @@ def test_active_department_switches_without_changing_assignments(db):
     assert payload["active_departments"]["lab"]["id"] == lab_b.id
     assert payload["active_departments"]["lab"]["mode"] == "edit"
     assert [item["id"] for item in payload["department_assignments"]["lab"]] == [lab_a.id, lab_b.id]
+    from Services.module_access_service import view_department_ids
+
+    assert view_department_ids(db, person, "lab") is None
+    assert view_department_ids(db, person, "doctor") == []
     assert module_write_allowed(db, person, "doctor") is False
     with pytest.raises(HTTPException):
         set_active_department(db, person, "lab", 999999)

@@ -450,9 +450,63 @@ def set_active_department(db: Session, user: User, module_key: str, department_i
     for row in rows:
         row.is_selected = row.department_id == department_id
         row.updated_at = now
-    db.flush()
+    try:
+        db.flush()
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     _drop_cache(user.tenant_id, user.id)
     return access_payload(db, user)
+
+
+def clinician_available(db: Session, user_id: int, module_key: str, department_id: int | None) -> bool:
+    """True when this person can still be booked for that desk and department."""
+    user = (
+        db.query(User)
+        .filter(User.id == user_id, User.is_active.is_(True), User.deleted_at.is_(None))
+        .first()
+    )
+    if user is None:
+        return False
+    assigned = assigned_department_ids(db, user, module_key)
+    if department_id is not None and department_id in assigned and user_has_module(db, user, module_key):
+        return True
+    if caller_role_name(user) == MODULE_ROLES.get(module_key):
+        if department_id is None or user.department_id in (None, department_id):
+            return True
+        return department_id in assigned
+    return False
+
+
+def clinician_label(db: Session, user: User | None, module_key: str, department_id: int | None) -> str:
+    """Name to show. Removed extra access becomes a clear unavailable label."""
+    if module_key == "doctor":
+        missing = "Doctor not available"
+        prefix = "Dr. "
+    else:
+        missing = "Not available"
+        prefix = ""
+    if user is None or not clinician_available(db, user.id, module_key, department_id):
+        return missing
+    last = f" {user.last_name}" if user.last_name else ""
+    return f"{prefix}{user.first_name}{last}".strip()
+
+
+def view_department_ids(db: Session, user: User | None, module_key: str) -> list[int] | None:
+    """None means this person holds the job, so lists stay tied to them.
+
+    A granted desk returns the selected department, or every assigned department
+    when none is selected. It never means the person's own user id.
+    """
+    if user is None:
+        return []
+    if caller_role_name(user) == MODULE_ROLES.get(module_key):
+        return None
+    selected = active_department_id(db, user, module_key)
+    if selected is not None:
+        return [selected]
+    return assigned_department_ids(db, user, module_key)
 
 
 def active_department_id(db: Session, user: User, module_key: str) -> int | None:
@@ -481,7 +535,8 @@ def granted_department_id(db: Session, user_id: int, module_key: str, primary_ro
 
 
 def module_write_allowed(db: Session, user: User, module_key: str) -> bool:
-    return module_for_role(caller_role_name(user)) == module_key and user_has_module(db, user, module_key)
+    """Primary job and an extra desk can both update records for that module."""
+    return user_has_module(db, user, module_key)
 
 
 def department_assignment_payload(db: Session, user: User) -> dict[str, list[dict]]:

@@ -115,7 +115,9 @@ def put_my_active_department(
     actor: User = Depends(get_current_user),
 ):
     """Switch the department this person is viewing. Assignments stay unchanged."""
-    return set_active_department(db, actor, data.module_key, data.department_id)
+    payload = set_active_department(db, actor, data.module_key, data.department_id)
+    db.commit()
+    return payload
 
 
 @router.get("/staff/{user_id}")

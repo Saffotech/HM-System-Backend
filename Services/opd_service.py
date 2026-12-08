@@ -154,7 +154,7 @@ def list_department_doctors_with_fees(db: Session, department_id: int) -> dict:
             {
                 "id": d.id,
                 "name": h.display_name(d.first_name, d.last_name, prefix="Dr. "),
-                "department_id": d.department_id,
+                "department_id": department_id,
                 "department_name": dept.name,
                 "consultation_fee": opd_settings_service.resolve_consultation_fee(
                     pricing,
@@ -767,7 +767,7 @@ def get_patient_profile(db: Session, patient_id: int) -> dict:
             "bill_number": v.bill_number,
             "token_number": v.token_number,
             "visit_date": v.visit_date.isoformat() if v.visit_date else None,
-            "doctor_name": h.display_name(doctor.first_name, doctor.last_name, prefix="Dr. ") if doctor else None,
+            "doctor_name": appointment_service._doctor_label(db, doctor, v.department_id) if doctor else "Doctor not available",
             "department": dept.name if dept else None,
             "grand_total": v.grand_total,
             "paid_amount": v.paid_amount,

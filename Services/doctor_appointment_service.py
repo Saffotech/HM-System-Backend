@@ -47,22 +47,20 @@ def mark_past_scheduled_as_no_show(
 
 def _doctor_appointments_query(db: Session, doctor_id: int):
     """Appointments for the doctor's active department. Excludes no_show."""
+    from sqlalchemy import false
+
     from Models.user import User
-    from Services.module_access_service import active_department_id
-    from Services.role_policy import caller_role_name
+    from Services.module_access_service import view_department_ids
 
     query = db.query(Appointment).filter(Appointment.status != AppointmentStatus.no_show)
     user = db.query(User).filter(User.id == doctor_id).first()
-    active = active_department_id(db, user, "doctor") if user is not None else None
-    primary = user is not None and caller_role_name(user) == "doctor"
-    if primary:
+    departments = view_department_ids(db, user, "doctor")
+    if departments is None:
         query = query.filter(Appointment.doctor_id == doctor_id)
-        if active is not None:
-            query = query.filter(Appointment.department_id == active)
-    elif active is not None:
-        query = query.filter(Appointment.department_id == active)
+    elif departments:
+        query = query.filter(Appointment.department_id.in_(departments))
     else:
-        query = query.filter(Appointment.doctor_id == doctor_id)
+        query = query.filter(false())
     return query
 
 
