@@ -236,6 +236,7 @@ def resolve_appointment_for_visit(
                 status_code=400,
                 detail="Cannot bill a cancelled appointment",
             )
+        previous_scheduled = apt.scheduled_at
         if scheduled_at is not None and apt.status != AppointmentStatus.completed:
             apt.scheduled_at = slot
         if reason and not apt.reason:
@@ -243,6 +244,7 @@ def resolve_appointment_for_visit(
         if notes and not apt.notes:
             apt.notes = notes
         db.flush()
+        _queue_rescheduled_email(db, apt, previous_scheduled)
         return apt
 
     existing = find_active_appointment_same_day(
@@ -253,6 +255,7 @@ def resolve_appointment_for_visit(
         scheduled_at=slot,
     )
     if existing is not None:
+        previous_scheduled = existing.scheduled_at
         if scheduled_at is not None and existing.status != AppointmentStatus.completed:
             existing.scheduled_at = slot
         if reason and not existing.reason:
@@ -260,6 +263,7 @@ def resolve_appointment_for_visit(
         if notes and not existing.notes:
             existing.notes = notes
         db.flush()
+        _queue_rescheduled_email(db, existing, previous_scheduled)
         return existing
 
     apt = Appointment(
@@ -931,6 +935,26 @@ def list_appointments(
     }
 
 
+def _queue_rescheduled_email(db: Session, apt: Appointment, previous_scheduled: Optional[datetime]) -> None:
+    """Same patient email as the appointment update screen. No mail when the time is unchanged."""
+    if _scheduled_as_ist(previous_scheduled) == _scheduled_as_ist(apt.scheduled_at):
+        return
+    from Services.hospital_admin_email_service import queue_patient_event
+
+    doctor = db.query(User).filter(User.id == apt.doctor_id).first()
+    doctor_name = " ".join(part for part in (doctor.first_name, doctor.last_name) if part).strip() if doctor else ""
+    when = apt.scheduled_at.isoformat() if apt.scheduled_at else ""
+    queue_patient_event(
+        db,
+        patient_id=apt.patient_id,
+        job_type="appointment_rescheduled",
+        template_name="appointment/appointment_rescheduled.html",
+        subject="SaffoCare appointment rescheduled",
+        idempotency_key=f"appointment_rescheduled:{apt.id}:{when}",
+        details={"when": when, "doctor_name": doctor_name, "appointment_uid": apt.appointment_uid or ""},
+    )
+
+
 def _scheduled_as_ist(scheduled_at: Optional[datetime]) -> Optional[datetime]:
     if scheduled_at is None:
         return None
@@ -1053,15 +1077,7 @@ def update_appointment(db: Session, appointment_id: int, data: AppointmentUpdate
             details={"when": when, "doctor_name": doctor_name, "appointment_uid": apt.appointment_uid or ""},
         )
     if rescheduled:
-        queue_patient_event(
-            db,
-            patient_id=apt.patient_id,
-            job_type="appointment_rescheduled",
-            template_name="appointment/appointment_rescheduled.html",
-            subject="SaffoCare appointment rescheduled",
-            idempotency_key=f"appointment_rescheduled:{apt.id}:{when}",
-            details={"when": when, "doctor_name": doctor_name, "appointment_uid": apt.appointment_uid or ""},
-        )
+        _queue_rescheduled_email(db, apt, previous_scheduled)
 
     db.commit()
     from Services.hospital_admin_email_service import dispatch_admin_emails

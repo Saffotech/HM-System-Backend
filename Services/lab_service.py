@@ -53,7 +53,7 @@ def _notify_doctor_lab_report(
     *,
     current_user_id: int,
 ) -> None:
-    from Services.hospital_admin_email_service import dispatch_admin_emails, queue_patient_event
+    from Services.hospital_admin_email_service import queue_patient_event
 
     queue_patient_event(
         db,
@@ -76,7 +76,6 @@ def _notify_doctor_lab_report(
         created_by=current_user_id,
         created_by_name=_lab_uploader_name(db, current_user_id),
     )
-    dispatch_admin_emails(db)
 
 
 def format_file_size(size_in_bytes: int) -> str:
@@ -689,17 +688,20 @@ def upload_report(
         if parameter_objects:
             db.add_all(parameter_objects)
 
+        _notify_doctor_lab_report(
+            db,
+            order,
+            current_user_id=current_user_id,
+        )
         db.commit()
         db.refresh(report)
     except Exception:
         db.rollback()
         raise
 
-    _notify_doctor_lab_report(
-        db,
-        order,
-        current_user_id=current_user_id,
-    )
+    from Services.hospital_admin_email_service import dispatch_admin_emails
+
+    dispatch_admin_emails(db)
 
     return {
         "message": "Report uploaded successfully",
@@ -817,6 +819,13 @@ def upload_report_file(
     report.file_size = file_size
     report.uploaded_by = current_user_id
 
+    if report_created_here:
+        _notify_doctor_lab_report(
+            db,
+            order,
+            current_user_id=current_user_id,
+        )
+
     try:
         db.commit()
         db.refresh(report)
@@ -838,11 +847,9 @@ def upload_report_file(
             logger.warning("Could not remove old lab file %s", old_file_path)
 
     if report_created_here:
-        _notify_doctor_lab_report(
-            db,
-            order,
-            current_user_id=current_user_id,
-        )
+        from Services.hospital_admin_email_service import dispatch_admin_emails
+
+        dispatch_admin_emails(db)
 
     return {
         "message": "Report generated successfully",

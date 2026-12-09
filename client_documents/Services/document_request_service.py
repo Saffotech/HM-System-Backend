@@ -229,6 +229,7 @@ def create_initial_request(db: Session, actor: User, case_id: int, *, confirm_di
     db.flush()
     job_id = _queue(db, request, items, raw, "legal_docs/document_request.html", "document_request")
     log_event(db, actor=actor, action="document_request.create", resource_type="legal_case", resource_id=case.id, summary=f"Queued document request {request.id}", details={"request_id": request.id, "recipient_source": source})
+    db.commit()
     return _result(request, job_id, "PENDING", duplicate=False)
 
 
@@ -303,6 +304,7 @@ def create_resubmission(db: Session, actor: User, case_id: int, *, document_ids:
     db.flush()
     job_id = _queue(db, request, items, raw, "legal_docs/document_resubmission.html", "document_resubmission")
     log_event(db, actor=actor, action="document_request.resubmit", resource_type="legal_case", resource_id=case.id, summary=f"Queued resubmission {request.id}", details={"request_id": request.id})
+    db.commit()
     return _result(request, job_id, "PENDING", duplicate=False)
 
 
@@ -358,6 +360,7 @@ def create_additional(db: Session, actor: User, case_id: int, *, codes: list[str
     db.flush()
     job_id = _queue(db, request, items, raw, "legal_docs/document_request.html", "additional_documents")
     log_event(db, actor=actor, action="document_request.additional", resource_type="legal_case", resource_id=case.id, summary=f"Queued additional documents {request.id}", details={"request_id": request.id})
+    db.commit()
     return _result(request, job_id, "PENDING", duplicate=False)
 
 
