@@ -413,8 +413,104 @@ def test_active_department_switches_without_changing_assignments(db):
     assert [item["id"] for item in payload["department_assignments"]["lab"]] == [lab_a.id, lab_b.id]
     from Services.module_access_service import view_department_ids
 
-    assert view_department_ids(db, person, "lab") is None
+    assert view_department_ids(db, person, "lab") == [lab_b.id]
     assert view_department_ids(db, person, "doctor") == []
     assert module_write_allowed(db, person, "doctor") is False
     with pytest.raises(HTTPException):
         set_active_department(db, person, "lab", 999999)
+
+
+def test_primary_doctor_is_limited_to_the_selected_department(db):
+    from Models.opd_billing import Appointment, AppointmentStatus
+    from Services.doctor_appointment_service import _doctor_appointments_query
+    from Services.module_access_service import granted_department_id, view_department_ids
+    from datetime import datetime, timezone
+
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    doctor = db.query(Role).filter(Role.name == "doctor").one()
+    person.role_id = doctor.id
+    person.role_obj = doctor
+    cardio = Department(tenant_id=person.tenant_id, name="Cardiology", code="CARD", kind="doctor", is_active=True)
+    derma = Department(tenant_id=person.tenant_id, name="Dermatology", code="DERM", kind="doctor", is_active=True)
+    db.add_all([cardio, derma])
+    db.flush()
+    person.department_id = cardio.id
+    Appointment.__table__.create(db.get_bind(), checkfirst=True)
+    sync_department_assignments(db, person, {"doctor"}, {"doctor": [cardio.id, derma.id]})
+    set_active_department(db, person, "doctor", derma.id)
+    now = datetime.now(timezone.utc)
+    db.add_all([
+        Appointment(
+            tenant_id=person.tenant_id, appointment_uid="CARD", patient_id=1,
+            doctor_id=person.id, department_id=cardio.id, scheduled_at=now, status=AppointmentStatus.scheduled,
+        ),
+        Appointment(
+            tenant_id=person.tenant_id, appointment_uid="DERM", patient_id=2,
+            doctor_id=person.id, department_id=derma.id, scheduled_at=now, status=AppointmentStatus.scheduled,
+        ),
+    ])
+    db.commit()
+    assert view_department_ids(db, person, "doctor") == [derma.id]
+    assert granted_department_id(db, person.id, "doctor", "doctor") == derma.id
+    rows = _doctor_appointments_query(db, person.id).all()
+    assert {row.appointment_uid for row in rows} == {"DERM"}
+
+
+def test_doctor_grant_without_a_department_is_rejected(db):
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    replace_user_grants(db, person, ["doctor"])
+    with pytest.raises(HTTPException):
+        sync_department_assignments(db, person, {"lab", "doctor"}, {"doctor": []})
+
+
+def test_only_one_department_can_be_selected(db):
+    from sqlalchemy.exc import IntegrityError
+
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    lab_a = Department(tenant_id=person.tenant_id, name="Laboratory", code="LAB", kind="lab", is_active=True)
+    lab_b = Department(tenant_id=person.tenant_id, name="Radiology", code="RAD", kind="lab", is_active=True)
+    db.add_all([lab_a, lab_b])
+    db.flush()
+    sync_department_assignments(db, person, {"lab"}, {"lab": [lab_a.id, lab_b.id]})
+    db.commit()
+    rows = db.query(UserModuleDepartment).filter_by(user_id=person.id, module_key="lab").all()
+    for row in rows:
+        row.is_selected = True
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+
+def test_used_refresh_token_is_rejected(db):
+    from datetime import datetime, timedelta, timezone
+
+    from jwt_token import create_refresh_token, decode_refresh_token
+    from Routers.auth import _rotate_refresh_nonce
+
+    person = db.query(User).filter(User.email == "ananya@clinic.test").one()
+    person.refresh_nonce = "current-jti"
+    person.token_version = 0
+    db.commit()
+    token = create_refresh_token(person.id, 0, "current-jti", int(datetime.now(timezone.utc).timestamp()) + 3600)
+    assert decode_refresh_token(token)["jti"] == "current-jti"
+    new_jti = _rotate_refresh_nonce(db, person, "current-jti")
+    assert new_jti != "current-jti"
+    with pytest.raises(HTTPException):
+        _rotate_refresh_nonce(db, person, "current-jti")
+    db.refresh(person)
+    assert int(person.token_version or 0) == 0
+    person.refresh_rotated_at = datetime.now(timezone.utc) - timedelta(seconds=30)
+    db.commit()
+    with pytest.raises(HTTPException):
+        _rotate_refresh_nonce(db, person, "current-jti")
+    db.refresh(person)
+    assert int(person.token_version or 0) == 1
+
+
+def test_pharmacy_path_requires_the_pharmacy_module():
+    from dependencies import module_for_path
+
+    assert module_for_path("/pharmacy/medicines") == "pharmacy"
+    assert module_for_path("/auth/login") is None
+    assert module_for_path("/lab-tests") == "doctor"
+    assert module_for_path("/lab/orders") == "lab"

@@ -1,7 +1,7 @@
 """Hospital module switches and extra module grants for one staff account."""
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, UniqueConstraint, text
 
 from database import Base
 
@@ -44,6 +44,14 @@ class UserModuleDepartment(Base):
             "module_key",
             "department_id",
             name="uq_user_module_department",
+        ),
+        Index(
+            "uq_user_module_one_selected",
+            "user_id",
+            "module_key",
+            unique=True,
+            sqlite_where=text("is_selected = 1"),
+            postgresql_where=text("is_selected IS TRUE"),
         ),
     )
 

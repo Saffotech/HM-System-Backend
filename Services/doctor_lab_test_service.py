@@ -320,11 +320,19 @@ def get_lab_tests_service(
             if match is None or match.id not in assigned:
                 raise HTTPException(status_code=403, detail="Patient is not assigned to this doctor")
     else:
+        from Models.user import User
         from Services.module_access_service import granted_department_id
+        from Services.role_policy import caller_role_name
 
+        doctor_user = db.query(User).filter(User.id == doctor_id).first()
         department_id = granted_department_id(db, doctor_id, "doctor", "doctor")
-        if department_id is None:
+        primary = doctor_user is not None and caller_role_name(doctor_user) == "doctor"
+        if primary:
             query = query.filter(LabTestOrder.doctor_id == doctor_id)
+            if department_id is not None:
+                query = query.filter(LabTestOrder.department_id == department_id)
+            else:
+                query = query.filter(LabTestOrder.id.is_(None))
         else:
             from Services.doctor_patient_clinical_service import get_assigned_patient_ids
 
@@ -332,6 +340,8 @@ def get_lab_tests_service(
             query = query.filter(
                 LabTestOrder.patient_id.in_(assigned) if assigned else LabTestOrder.id.is_(None)
             )
+        if doctor_user is not None and doctor_user.tenant_id is not None:
+            query = query.filter(LabTestOrder.tenant_id == doctor_user.tenant_id)
 
     if patient_id:
         query = query.filter(LabTestOrder.patient_id == patient_id)

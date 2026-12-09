@@ -147,7 +147,9 @@ def put_staff_modules(
         summary=f"Set extra modules for {user.email}",
         details={"email": user.email, "grants": grants, "primary_role": access_payload(db, user)["primary_role"]},
     )
-    return access_payload(db, user)
+    payload = access_payload(db, user)
+    db.commit()
+    return payload
 
 
 @router.delete("/staff/{user_id}/{module_key}")

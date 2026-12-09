@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1200
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    SESSION_ABSOLUTE_EXPIRE_MINUTES: int = 10080 #7 days
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     UPLOAD_ROOT: str = "uploads"
     ENVIRONMENT: str = "development"
@@ -57,6 +58,8 @@ class Settings(BaseSettings):
 
 
 def _validate_settings(value: Settings) -> Settings:
+    if value.SESSION_ABSOLUTE_EXPIRE_MINUTES < 1:
+        raise ValueError("SESSION_ABSOLUTE_EXPIRE_MINUTES must be positive")
     if value.DOCUMENT_UPLOAD_LINK_EXPIRY_HOURS < 1:
         raise ValueError("DOCUMENT_UPLOAD_LINK_EXPIRY_HOURS must be positive")
     if value.DOCUMENT_MAX_FILE_SIZE_MB < 1:

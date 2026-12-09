@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from Models.accountant_profile import AccountantProfile  # noqa: F401
@@ -17,6 +17,7 @@ from Models.subscription_plan import SubscriptionPlan  # noqa: F401
 from Models.tenant import (
     ensure_child_tenant_ids,
     ensure_subscription_columns,
+    ensure_user_refresh_nonce,
     ensure_user_token_version,
 )
 from config import settings
@@ -228,6 +229,7 @@ if not sa_inspect(engine).has_table("alembic_version"):
 ensure_activity_history_columns(engine)
 ensure_subscription_columns(engine)
 ensure_user_token_version(engine)
+ensure_user_refresh_nonce(engine)
 ensure_child_tenant_ids(engine)
 ensure_legal_case_columns(engine)
 _plan_db = SessionLocal()
@@ -244,6 +246,20 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Hospital Management API", lifespan=lifespan)
+
+@app.middleware("http")
+async def require_path_module(request, call_next):
+    from dependencies import module_denied_detail
+
+    db = SessionLocal()
+    try:
+        detail = module_denied_detail(db, request.headers.get("authorization"), request.url.path)
+    finally:
+        db.close()
+    if detail:
+        return JSONResponse(status_code=403, content={"detail": detail})
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

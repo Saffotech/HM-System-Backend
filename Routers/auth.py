@@ -29,7 +29,8 @@ from dependencies import (
     oauth2_scheme,
     require_token_version,
 )
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from Services.audit_helpers import client_ip, user_agent
 from Services import audit_service, auth_service
@@ -70,8 +71,68 @@ def _hospital_payload(user: User) -> dict | None:
         "code": user.tenant.code,
     }
 
-def _issue_token_pair(user: User, db: Session) -> dict:
+def _rotate_refresh_nonce(db: Session, user: User, presented: str | None) -> str:
+    """Accept the current refresh id once, then replace it.
+
+    A second use of the id that was just rotated is rejected. Reuse after the
+    short overlap window also invalidates the session.
+    """
+    presented = presented if isinstance(presented, str) and presented else None
+    current = user.refresh_nonce
+    now = datetime.now(timezone.utc)
+    if presented is None or not current or presented != current:
+        previous = user.refresh_previous_nonce
+        rotated = user.refresh_rotated_at
+        if rotated is not None and rotated.tzinfo is None:
+            rotated = rotated.replace(tzinfo=timezone.utc)
+        recent = (
+            presented
+            and previous
+            and presented == previous
+            and rotated is not None
+            and (now - rotated).total_seconds() <= 10
+        )
+        if not recent and presented and current and presented != current:
+            user.token_version = int(user.token_version or 0) + 1
+            user.refresh_nonce = None
+            user.refresh_previous_nonce = None
+            db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        )
+    new_jti = uuid.uuid4().hex
+    updated = (
+        db.query(User)
+        .filter(User.id == user.id, User.refresh_nonce == presented)
+        .update(
+            {
+                User.refresh_previous_nonce: presented,
+                User.refresh_nonce: new_jti,
+                User.refresh_rotated_at: now,
+            },
+            synchronize_session=False,
+        )
+    )
+    if updated != 1:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        )
+    db.commit()
+    db.refresh(user)
+    return new_jti
+
+
+def _issue_token_pair(user: User, db: Session, session_exp: int, jti: str | None = None) -> dict:
     permissions = _permissions_for_user(user, db)
+    if jti is None:
+        jti = uuid.uuid4().hex
+        user.refresh_previous_nonce = user.refresh_nonce
+        user.refresh_nonce = jti
+        user.refresh_rotated_at = datetime.now(timezone.utc)
+        db.commit()
     access_token = create_access_token(
         {
             "sub": str(user.id),
@@ -81,9 +142,10 @@ def _issue_token_pair(user: User, db: Session) -> dict:
             "tenant_id": user.tenant_id,
             "hospital": _hospital_payload(user),
             "tv": int(user.token_version or 0),
-        }
+        },
+        session_exp,
     )
-    refresh_token = create_refresh_token(user.id, int(user.token_version or 0))
+    refresh_token = create_refresh_token(user.id, int(user.token_version or 0), jti, session_exp)
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
@@ -230,7 +292,12 @@ def login(
         user_agent=user_agent(request),
     )
 
-    return _issue_token_pair(user, db)
+    from config import settings
+
+    session_exp = int(
+        (datetime.now(timezone.utc) + timedelta(minutes=settings.SESSION_ABSOLUTE_EXPIRE_MINUTES)).timestamp()
+    )
+    return _issue_token_pair(user, db, session_exp)
 
 
 @router.post("/logout")
@@ -331,7 +398,8 @@ def refresh_tokens(data: RefreshTokenRequest, db: Session = Depends(get_db)):
         )
         raise HTTPException(status_code=403, detail=detail)
 
-    tokens = _issue_token_pair(user, db)
+    jti = _rotate_refresh_nonce(db, user, payload.get("jti"))
+    tokens = _issue_token_pair(user, db, payload["session_exp"], jti)
     return {
         "access_token": tokens["access_token"],
         "refresh_token": tokens["refresh_token"],

@@ -74,6 +74,27 @@ def ensure_subscription_columns(bind) -> None:
             connection.execute(text(statement))
 
 
+def ensure_user_refresh_nonce(bind) -> None:
+    from sqlalchemy import inspect, text
+
+    inspector = inspect(bind)
+    if "users" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("users")}
+    statements = []
+    if "refresh_nonce" not in columns:
+        statements.append("ALTER TABLE users ADD COLUMN refresh_nonce VARCHAR(64)")
+    if "refresh_previous_nonce" not in columns:
+        statements.append("ALTER TABLE users ADD COLUMN refresh_previous_nonce VARCHAR(64)")
+    if "refresh_rotated_at" not in columns:
+        statements.append("ALTER TABLE users ADD COLUMN refresh_rotated_at TIMESTAMP")
+    if not statements:
+        return
+    with bind.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
+
+
 def ensure_user_token_version(bind) -> None:
     from sqlalchemy import inspect, text
 

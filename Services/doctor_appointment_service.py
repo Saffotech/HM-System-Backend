@@ -54,10 +54,14 @@ def _doctor_appointments_query(db: Session, doctor_id: int):
 
     query = db.query(Appointment).filter(Appointment.status != AppointmentStatus.no_show)
     user = db.query(User).filter(User.id == doctor_id).first()
+    if user is not None and user.tenant_id is not None:
+        query = query.filter(Appointment.tenant_id == user.tenant_id)
     departments = view_department_ids(db, user, "doctor")
-    if departments is None:
+    from Services.role_policy import caller_role_name
+
+    if user is not None and caller_role_name(user) == "doctor":
         query = query.filter(Appointment.doctor_id == doctor_id)
-    elif departments:
+    if departments:
         query = query.filter(Appointment.department_id.in_(departments))
     else:
         query = query.filter(false())
@@ -83,12 +87,23 @@ def get_today_appointments_service(db: Session, doctor_id: int) -> list[dict]:
     try:
         from Services.module_access_service import granted_department_id
 
+        from sqlalchemy import false as sql_false
+
+        from Models.user import User
+        from Services.role_policy import caller_role_name
+
         department_id = granted_department_id(db, doctor_id, "doctor", "doctor")
+        doctor_user = db.query(User).filter(User.id == doctor_id).first()
+        primary_doctor = doctor_user is not None and caller_role_name(doctor_user) == "doctor"
         admission_filter = (
             IpdAdmission.department_id == department_id
             if department_id is not None
-            else IpdAdmission.doctor_id == doctor_id
+            else sql_false()
         )
+        if primary_doctor:
+            admission_filter = admission_filter & (IpdAdmission.doctor_id == doctor_id)
+        if doctor_user is not None and doctor_user.tenant_id is not None:
+            admission_filter = admission_filter & (IpdAdmission.tenant_id == doctor_user.tenant_id)
         admissions = (
             db.query(IpdAdmission)
             .filter(

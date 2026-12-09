@@ -347,7 +347,10 @@ def _validate_module_departments(db: Session, user: User, module_key: str, depar
         seen.add(raw)
         cleaned.append(raw)
     if not cleaned:
-        return []
+        raise HTTPException(
+            status_code=400,
+            detail=f"Module '{module_key}' requires a department",
+        )
     rows = (
         db.query(Department)
         .filter(Department.id.in_(cleaned), Department.tenant_id == user.tenant_id)
@@ -405,9 +408,26 @@ def sync_department_assignments(
                     updated_at=now,
                 )
             )
+    db.flush()
+    _require_held_departments(db, user, held_modules)
     _clear_invalid_selections(db, user)
     db.flush()
     _drop_cache(user.tenant_id, user.id)
+
+
+def _require_held_departments(db: Session, user: User, held_modules: set[str]) -> None:
+    primary = module_for_role(caller_role_name(user))
+    for key in held_modules:
+        if key not in MODULE_DEPARTMENT_KIND:
+            continue
+        if assigned_department_ids(db, user, key):
+            continue
+        if key == primary and user.department_id:
+            continue
+        raise HTTPException(
+            status_code=400,
+            detail=f"Module '{key}' requires a department",
+        )
 
 
 def _clear_invalid_selections(db: Session, user: User) -> None:
@@ -425,10 +445,9 @@ def _clear_invalid_selections(db: Session, user: User) -> None:
         selected = [row for row in group if row.is_selected]
         if len(selected) == 1:
             continue
+        keep = min(selected, key=lambda row: row.id) if selected else group[0]
         for row in group:
-            row.is_selected = False
-        if len(group) == 1:
-            group[0].is_selected = True
+            row.is_selected = row is keep
 
 
 def set_active_department(db: Session, user: User, module_key: str, department_id: int) -> dict:
@@ -494,19 +513,26 @@ def clinician_label(db: Session, user: User | None, module_key: str, department_
 
 
 def view_department_ids(db: Session, user: User | None, module_key: str) -> list[int] | None:
-    """None means this person holds the job, so lists stay tied to them.
+    """Departments this person may see for the module.
 
-    A granted desk returns the selected department, or every assigned department
-    when none is selected. It never means the person's own user id.
+    Primary job and an extra grant use the same rule: the selected department,
+    otherwise every assigned department, otherwise the person's own department
+    when that job is their primary role. None is only for modules that are not
+    tied to a department.
     """
     if user is None:
         return []
-    if caller_role_name(user) == MODULE_ROLES.get(module_key):
+    if module_key not in MODULE_DEPARTMENT_KIND:
         return None
     selected = active_department_id(db, user, module_key)
     if selected is not None:
         return [selected]
-    return assigned_department_ids(db, user, module_key)
+    assigned = assigned_department_ids(db, user, module_key)
+    if assigned:
+        return assigned
+    if caller_role_name(user) == MODULE_ROLES.get(module_key) and user.department_id:
+        return [user.department_id]
+    return []
 
 
 def active_department_id(db: Session, user: User, module_key: str) -> int | None:
@@ -525,13 +551,21 @@ def active_department_id(db: Session, user: User, module_key: str) -> int | None
 
 
 def granted_department_id(db: Session, user_id: int, module_key: str, primary_role: str) -> int | None:
-    """Selected department when this desk is extra. Primary job keeps its own lists."""
+    """Selected department for a primary job and for an extra grant."""
     from Models.user import User as UserModel
 
     user = db.query(UserModel).filter(UserModel.id == user_id).first()
-    if user is None or caller_role_name(user) == primary_role:
+    if user is None:
         return None
-    return active_department_id(db, user, module_key)
+    selected = active_department_id(db, user, module_key)
+    if selected is not None:
+        return selected
+    if caller_role_name(user) == primary_role and user.department_id:
+        return user.department_id
+    assigned = assigned_department_ids(db, user, module_key)
+    if len(assigned) == 1:
+        return assigned[0]
+    return None
 
 
 def module_write_allowed(db: Session, user: User, module_key: str) -> bool:

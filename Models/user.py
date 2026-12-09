@@ -19,6 +19,9 @@ class User(Base):
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=True, index=True)
     tenant = relationship("Tenant")
     token_version = Column(Integer, nullable=False, default=0, server_default="0")
+    refresh_nonce = Column(String(64), nullable=True)
+    refresh_previous_nonce = Column(String(64), nullable=True)
+    refresh_rotated_at = Column(DateTime(timezone=True), nullable=True)
 
     department_id = Column(
         Integer,

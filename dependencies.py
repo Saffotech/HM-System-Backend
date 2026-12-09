@@ -1,13 +1,73 @@
 from fastapi import Depends, HTTPException, status
+from jose import JWTError
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session, joinedload
-from jose import JWTError
 from database import get_db
 from Models.user import User
 from Models.role import Role
 from jwt_token import decode_access_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
+
+MODULE_PATH_PREFIXES = (
+    ("/pharmacy", "pharmacy"),
+    ("/lab-catalog", "lab"),
+    ("/lab-tests", "doctor"),
+    ("/lab", "lab"),
+    ("/doctor", "doctor"),
+    ("/appointments", "doctor"),
+    ("/prescriptions", "doctor"),
+    ("/consultations", "doctor"),
+    ("/queue", "doctor"),
+    ("/opd", "opd"),
+    ("/ipd", "ipd"),
+    ("/nurse", "nurse"),
+    ("/receptionist", "reception"),
+)
+
+
+def module_for_path(path: str) -> str | None:
+    """Module required by a staff API path. Public and platform paths return None."""
+    path = (path or "").split("?", 1)[0]
+    if not path.startswith("/"):
+        path = "/" + path
+    for prefix, module_key in MODULE_PATH_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return module_key
+    return None
+
+
+def module_denied_detail(db: Session, authorization: str | None, path: str) -> str | None:
+    """None when this request does not need a module, or the caller has it."""
+    module_key = module_for_path(path)
+    if module_key is None:
+        return None
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    token = authorization.split(" ", 1)[1].strip()
+    if not token:
+        return None
+    try:
+        payload = decode_access_token(token)
+        user_id = payload.get("sub")
+        if user_id is None:
+            return None
+    except JWTError:
+        return None
+    user = (
+        db.query(User)
+        .options(joinedload(User.role_obj).joinedload(Role.permissions), joinedload(User.tenant))
+        .filter(User.id == int(user_id))
+        .first()
+    )
+    if user is None or not user.is_active:
+        return None
+    from Services.module_access_service import user_has_module
+
+    db.info["tenant_id"] = user.tenant_id
+    if user_has_module(db, user, module_key):
+        return None
+    return f"Module access denied: {module_key}"
 
 PLATFORM_ROLES = frozenset({"platform_admin", "crm", "accountant", "legal_finance"})
 

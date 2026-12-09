@@ -345,7 +345,9 @@ def get_today_queue_service(db: Session, doctor_id: int) -> list[PatientQueue]:
     from sqlalchemy import false
 
     from Models.user import User
-    from Services.module_access_service import active_department_id, view_department_ids
+    from Services.module_access_service import view_department_ids
+
+    from Services.role_policy import caller_role_name
 
     user = db.query(User).filter(User.id == doctor_id).first()
     departments = view_department_ids(db, user, "doctor")
@@ -355,12 +357,11 @@ def get_today_queue_service(db: Session, doctor_id: int) -> list[PatientQueue]:
         .join(OpdVisit, OpdVisit.appointment_id == Appointment.id)
         .filter(PatientQueue.queue_date == _today())
     )
-    if departments is None:
+    if user is not None and user.tenant_id is not None:
+        q = q.filter(Appointment.tenant_id == user.tenant_id)
+    if user is not None and caller_role_name(user) == "doctor":
         q = q.filter(PatientQueue.doctor_id == doctor_id)
-        active = active_department_id(db, user, "doctor") if user is not None else None
-        if active is not None:
-            q = q.filter(Appointment.department_id == active)
-    elif departments:
+    if departments:
         q = q.filter(Appointment.department_id.in_(departments))
     else:
         q = q.filter(false())
