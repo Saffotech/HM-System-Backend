@@ -1,17 +1,23 @@
 """Hospital module switches and per-person extra desks."""
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from Models.user import User
 from Services import audit_service
+from Services.role_policy import caller_role_name
 from Services.module_access_service import (
     access_payload,
     assert_can_manage_grants,
     assert_can_manage_hospital_modules,
+    active_departments,
     hospital_catalog,
+    module_for_role,
+    set_active_department,
     replace_user_grants,
+    revoke_user_grant,
     set_hospital_modules,
+    sync_department_assignments,
 )
 from database import get_db
 from dependencies import get_current_user
@@ -28,8 +34,14 @@ class HospitalModulesUpdate(BaseModel):
     modules: list[HospitalModuleChange] = Field(..., min_length=1)
 
 
+class ActiveDepartmentUpdate(BaseModel):
+    module_key: str
+    department_id: int
+
+
 class StaffModulesUpdate(BaseModel):
     module_keys: list[str] = Field(default_factory=list)
+    department_assignments: dict[str, list[int]] | None = None
 
 
 def _staff_in_hospital(db: Session, actor: User, user_id: int) -> User:
@@ -38,6 +50,7 @@ def _staff_in_hospital(db: Session, actor: User, user_id: int) -> User:
     user = (
         db.query(User)
         .execution_options(include_all_tenants=True)
+        .options(joinedload(User.department), joinedload(User.role_obj))
         .filter(User.id == user_id, User.deleted_at.is_(None), User.tenant_id == actor.tenant_id)
         .first()
     )
@@ -49,7 +62,10 @@ def _staff_in_hospital(db: Session, actor: User, user_id: int) -> User:
 @router.get("/catalog")
 def get_catalog(db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     assert_can_manage_grants(actor)
-    return {"modules": hospital_catalog(db, actor.tenant_id)}
+    return {
+        "modules": hospital_catalog(db, actor.tenant_id),
+        "departments": active_departments(db, actor.tenant_id),
+    }
 
 
 @router.put("/hospital")
@@ -72,6 +88,38 @@ def update_hospital_modules(
     return {"modules": modules}
 
 
+def _held_modules(user: User, grants: list[str]) -> set[str]:
+    held = set(grants)
+    primary = module_for_role(caller_role_name(user))
+    if primary:
+        held.add(primary)
+    return held
+
+
+@router.get("/me")
+def my_modules(db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    """The signed-in person's own modules. Not the admin staff route."""
+    user = (
+        db.query(User)
+        .options(joinedload(User.department), joinedload(User.role_obj))
+        .filter(User.id == actor.id)
+        .first()
+    )
+    return access_payload(db, user)
+
+
+@router.put("/me/active-department")
+def put_my_active_department(
+    data: ActiveDepartmentUpdate,
+    db: Session = Depends(get_db),
+    actor: User = Depends(get_current_user),
+):
+    """Switch the department this person is viewing. Assignments stay unchanged."""
+    payload = set_active_department(db, actor, data.module_key, data.department_id)
+    db.commit()
+    return payload
+
+
 @router.get("/staff/{user_id}")
 def get_staff_modules(user_id: int, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     assert_can_manage_grants(actor)
@@ -89,6 +137,7 @@ def put_staff_modules(
     assert_can_manage_grants(actor)
     user = _staff_in_hospital(db, actor, user_id)
     grants = replace_user_grants(db, user, data.module_keys)
+    sync_department_assignments(db, user, _held_modules(user, grants), data.department_assignments)
     audit_service.log_event(
         db,
         actor=actor,
@@ -110,8 +159,7 @@ def revoke_staff_module(
 ):
     assert_can_manage_grants(actor)
     user = _staff_in_hospital(db, actor, user_id)
-    current = access_payload(db, user)["grants"]
-    grants = replace_user_grants(db, user, [key for key in current if key != module_key.strip().lower()])
+    grants = revoke_user_grant(db, user, module_key)
     audit_service.log_event(
         db,
         actor=actor,

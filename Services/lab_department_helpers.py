@@ -105,15 +105,25 @@ def resolve_lab_department_id(
 
 
 def require_lab_tech_department_id(user: User) -> int:
-    if not user.department_id:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                "Lab technician has no department assigned. "
-                "Admin must set Laboratory (LAB) or Radiology (RAD)."
-            ),
-        )
-    return user.department_id
+    from sqlalchemy.orm import object_session
+
+    from Services.module_access_service import active_department_id
+    from Services.role_policy import caller_role_name
+
+    db = object_session(user)
+    if db is not None:
+        selected = active_department_id(db, user, "lab")
+        if selected is not None:
+            return selected
+    if caller_role_name(user) == "lab_technician" and user.department_id:
+        return user.department_id
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            "Lab technician has no department assigned. "
+            "Admin must set Laboratory (LAB) or Radiology (RAD)."
+        ),
+    )
 
 
 def assert_order_accessible_by_lab_tech(order: LabTestOrder, user: User) -> None:

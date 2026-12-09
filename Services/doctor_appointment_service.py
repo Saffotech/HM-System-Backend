@@ -46,11 +46,22 @@ def mark_past_scheduled_as_no_show(
 
 
 def _doctor_appointments_query(db: Session, doctor_id: int):
-    """Doctor-visible appointments only — excludes no_show (DB-only status)."""
-    return db.query(Appointment).filter(
-        Appointment.doctor_id == doctor_id,
-        Appointment.status != AppointmentStatus.no_show,
-    )
+    """Appointments for the doctor's active department. Excludes no_show."""
+    from sqlalchemy import false
+
+    from Models.user import User
+    from Services.module_access_service import view_department_ids
+
+    query = db.query(Appointment).filter(Appointment.status != AppointmentStatus.no_show)
+    user = db.query(User).filter(User.id == doctor_id).first()
+    departments = view_department_ids(db, user, "doctor")
+    if departments is None:
+        query = query.filter(Appointment.doctor_id == doctor_id)
+    elif departments:
+        query = query.filter(Appointment.department_id.in_(departments))
+    else:
+        query = query.filter(false())
+    return query
 
 
 def get_today_appointments_service(db: Session, doctor_id: int) -> list[dict]:
@@ -70,10 +81,18 @@ def get_today_appointments_service(db: Session, doctor_id: int) -> list[dict]:
     opd_patient_ids = {item.get("patient_id") for item in opd_items if item.get("patient_id")}
 
     try:
+        from Services.module_access_service import granted_department_id
+
+        department_id = granted_department_id(db, doctor_id, "doctor", "doctor")
+        admission_filter = (
+            IpdAdmission.department_id == department_id
+            if department_id is not None
+            else IpdAdmission.doctor_id == doctor_id
+        )
         admissions = (
             db.query(IpdAdmission)
             .filter(
-                IpdAdmission.doctor_id == doctor_id,
+                admission_filter,
                 IpdAdmission.status == "admitted",
             )
             .order_by(IpdAdmission.admitted_at.desc())

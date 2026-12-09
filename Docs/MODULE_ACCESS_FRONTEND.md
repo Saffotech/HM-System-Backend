@@ -57,25 +57,71 @@ The staff list API does not include assigned modules. Load them when Manage Acce
 
 `GET /api/modules/staff/12` returns the same shape as login, plus `user_id`. Turn a toggle on when that key is in `grants`. Show the primary module as assigned and locked. It is not a grant, and sending it does nothing.
 
-`GET /api/modules/catalog` returns every desk and whether this hospital offers it:
+`GET /api/modules/catalog` returns every desk, whether this hospital offers it, and the active departments:
 
 ```json
 {
   "modules": [
-    { "key": "opd", "label": "OPD", "role_name": "opd_billing", "enabled": true },
-    { "key": "ipd", "label": "IPD", "role_name": "ipd", "enabled": false }
+    {
+      "key": "doctor",
+      "label": "Doctor",
+      "role_name": "doctor",
+      "enabled": true,
+      "needs_department": true,
+      "department_kind": "doctor"
+    },
+    {
+      "key": "lab",
+      "label": "Lab Technician",
+      "role_name": "lab_technician",
+      "enabled": true,
+      "needs_department": true,
+      "department_kind": "lab"
+    },
+    {
+      "key": "opd",
+      "label": "OPD",
+      "role_name": "opd_billing",
+      "enabled": true,
+      "needs_department": false,
+      "department_kind": null
+    }
+  ],
+  "departments": [
+    { "id": 3, "name": "Cardiology", "code": "CARD", "kind": "doctor" },
+    { "id": 8, "name": "Laboratory", "code": "LAB", "kind": "lab" }
   ]
 }
 ```
 
 Hide or disable a toggle when `enabled` is false. Hospital admin and manager can read the catalog. Other roles get 403.
 
+When the admin turns on Doctor, show departments whose `kind` is `doctor`. When they turn on Lab Technician, show departments whose `kind` is `lab`. OPD, IPD, Nurse, Pharmacy, and Reception do not ask for a department.
+
+`GET /api/modules/staff/{user_id}` also includes the person's current department and the same department list:
+
+```json
+{
+  "user_id": 12,
+  "primary_role": "nurse",
+  "department": { "id": 4, "name": "Emergency", "code": "ER", "kind": "doctor" },
+  "departments": [
+    { "id": 3, "name": "Cardiology", "code": "CARD", "kind": "doctor" }
+  ]
+}
+```
+
+`department` is the person's general department. `department_assignments` is the department saved for Lab or Doctor, for example `{ "lab": [{ "id": 8, "name": "Laboratory", "code": "LAB", "kind": "lab" }] }`. Saving modules does not change the general department.
+
 Save replaces the extra grants. It does not change the job title.
 
 `PUT /api/modules/staff/12`
 
 ```json
-{ "module_keys": ["opd", "ipd"] }
+{
+  "module_keys": ["opd", "lab"],
+  "department_assignments": { "lab": [8], "doctor": [3] }
+}
 ```
 
 Send only the extra desks that should stay on. An empty array clears every extra desk. The response is the updated access payload. Use it to refresh the row.
@@ -107,7 +153,9 @@ Omit `module_keys` and the person only has the primary role. The primary role is
 
 ## Staff edit
 
-`PATCH /api/users/{user_id}` accepts optional `module_keys` with the other staff fields.
+`GET /api/modules/me` returns the same shape for the signed-in person. Staff screens use this. They do not call the admin staff route.
+
+`PATCH /api/users/{user_id}` accepts optional `module_keys` with the other staff fields. Department picks go on `PUT /api/modules/staff/{user_id}`.
 
 - Field omitted: grants stay as they are.
 - Field present: grants are replaced, same rules as `PUT /api/modules/staff/{user_id}`.

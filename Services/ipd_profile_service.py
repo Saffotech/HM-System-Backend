@@ -106,10 +106,10 @@ def create_empty_ipd_profile(db: Session, user_id: int) -> IpdProfile:
     return profile
 
 
-def _assert_ipd(user: User) -> None:
-    role_name = user.role_obj.name if user.role_obj else None
-    if role_name != IPD_ROLE:
-        raise HTTPException(status_code=403, detail="Only IPD staff can access this endpoint")
+def _assert_ipd(db: Session, user: User) -> None:
+    from Services.module_access_service import assert_role_or_module
+
+    assert_role_or_module(db, user, IPD_ROLE, "ipd", "Only IPD staff can access this endpoint")
 
 
 def _normalize_languages(languages: Optional[List[str]]) -> List[str]:
@@ -132,7 +132,7 @@ def _get_ipd_user(db: Session, user_id: int) -> User:
     )
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    _assert_ipd(user)
+    _assert_ipd(db, user)
     if not user.ipd_profile:
         create_empty_ipd_profile(db, user.id)
         db.commit()
@@ -145,10 +145,12 @@ def _get_ipd_user(db: Session, user_id: int) -> User:
     return user
 
 
-def _to_response(user: User, profile: IpdProfile) -> IpdProfileResponse:
+def _to_response(db: Session, user: User, profile: IpdProfile) -> IpdProfileResponse:
     role = user.role_obj
     dept = user.department
-    return IpdProfileResponse(
+    from Services.module_access_service import stamp_primary_profile
+
+    return stamp_primary_profile(db, user, IpdProfileResponse(
         user_id=user.id,
         first_name=user.first_name,
         last_name=user.last_name,
@@ -184,12 +186,12 @@ def _to_response(user: User, profile: IpdProfile) -> IpdProfileResponse:
             phone=getattr(user, "emergency_contact_phone", None),
         ),
         updated_at=profile.updated_at,
-    )
+    ))
 
 
 def get_ipd_profile(db: Session, current_user: User) -> IpdProfileResponse:
     user = _get_ipd_user(db, current_user.id)
-    return _to_response(user, user.ipd_profile)
+    return _to_response(db, user, user.ipd_profile)
 
 
 def update_ipd_profile(
@@ -230,7 +232,7 @@ def update_ipd_profile(
     profile.updated_at = _now()
     db.commit()
     user = _get_ipd_user(db, current_user.id)
-    return _to_response(user, user.ipd_profile)
+    return _to_response(db, user, user.ipd_profile)
 
 
 def upload_profile_image(db: Session, current_user: User, file: UploadFile) -> dict:

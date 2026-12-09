@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from database import get_db
-from dependencies import PermissionChecker, get_current_user
+from dependencies import PermissionChecker, ViewOnlyGuard, get_current_user
 from Models.user import User
 from Schemas.doctor_ipd_schema import (
     DoctorIpdAdmissionListResponse,
@@ -69,6 +69,7 @@ def save_doctor_ipd_consultation(
     request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    view_only: User = Depends(ViewOnlyGuard("doctor")),
     _: bool = Depends(PermissionChecker("appointments:update")),
 ):
     result = save_doctor_ipd_consultation_service(

@@ -342,14 +342,27 @@ def get_today_queue_service(db: Session, doctor_id: int) -> list[PatientQueue]:
     from Services.doctor_appointment_service import mark_past_scheduled_as_no_show
 
     mark_past_scheduled_as_no_show(db)
+    from sqlalchemy import false
+
+    from Models.user import User
+    from Services.module_access_service import active_department_id, view_department_ids
+
+    user = db.query(User).filter(User.id == doctor_id).first()
+    departments = view_department_ids(db, user, "doctor")
     q = (
         db.query(PatientQueue)
         .join(Appointment, PatientQueue.appointment_id == Appointment.id)
         .join(OpdVisit, OpdVisit.appointment_id == Appointment.id)
-        .filter(
-            PatientQueue.doctor_id == doctor_id,
-            PatientQueue.queue_date == _today(),
-        )
+        .filter(PatientQueue.queue_date == _today())
     )
+    if departments is None:
+        q = q.filter(PatientQueue.doctor_id == doctor_id)
+        active = active_department_id(db, user, "doctor") if user is not None else None
+        if active is not None:
+            q = q.filter(Appointment.department_id == active)
+    elif departments:
+        q = q.filter(Appointment.department_id.in_(departments))
+    else:
+        q = q.filter(false())
     q = apply_eligible_queue_filters(q)
     return q.order_by(PatientQueue.priority.desc(), PatientQueue.token_number.asc()).all()

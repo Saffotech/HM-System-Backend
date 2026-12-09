@@ -96,6 +96,23 @@ def _permissions_for_user(user: User, db: Session | None = None) -> list[str]:
     return [p.name for p in (user.role_obj.permissions or [])]
 
 
+class ViewOnlyGuard:
+    """Block writes when Doctor or Lab is an extra desk, not the person's job."""
+
+    def __init__(self, module_key: str):
+        self.module_key = module_key
+
+    def __call__(self, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> User:
+        from Services.module_access_service import module_write_allowed
+
+        if not module_write_allowed(db, user, self.module_key):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This module is view-only",
+            )
+        return user
+
+
 class RequireModule:
     """Allow the call when the primary role or an extra grant includes this desk."""
 

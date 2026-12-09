@@ -25,6 +25,29 @@ class TenantModuleSetting(Base):
     )
 
 
+class UserModuleDepartment(Base):
+    """Department for one module. Does not change the person's general department."""
+
+    __tablename__ = "user_module_department_assignments"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    module_key = Column(String(32), nullable=False)
+    department_id = Column(Integer, ForeignKey("departments.id"), nullable=False, index=True)
+    is_selected = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "module_key",
+            "department_id",
+            name="uq_user_module_department",
+        ),
+    )
+
+
 class UserModuleGrant(Base):
     """Extra desk for one person. The primary role is not stored here."""
 

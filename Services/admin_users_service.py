@@ -452,6 +452,9 @@ def update_staff(
     # Ensure role_obj is current for profile resolution after role change
     if "role_id" in updates and effective_role is not None:
         user.role_obj = effective_role
+        from Services.module_access_service import sync_grants_for_role
+
+        sync_grants_for_role(db, user)
 
     _apply_account_profile_updates(db, user, effective_role_name, updates)
     if modules_sent:

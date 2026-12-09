@@ -193,6 +193,14 @@ def strip_internal_appointment_markers(text: Optional[str]) -> Optional[str]:
     cleaned = " ".join(cleaned.split()).strip()
     return cleaned or None
 
+def _doctor_label(db: Session, doctor_id: int, department_id: int | None) -> str:
+    from Models.user import User
+    from Services.module_access_service import clinician_label
+
+    doctor = db.query(User).filter(User.id == doctor_id).first()
+    return clinician_label(db, doctor, "doctor", department_id)
+
+
 def appointment_to_dict(
     db: Session,
     apt: Appointment,
@@ -219,6 +227,7 @@ def appointment_to_dict(
             getattr(patient, "registration_source", None)
         ),
         "doctor_id": apt.doctor_id,
+        "doctor_name": _doctor_label(db, apt.doctor_id, apt.department_id),
         "department_id": apt.department_id,
         "scheduled_at": scheduled.isoformat() if scheduled else None,
         "appointment_date": scheduled.date().isoformat() if scheduled else None,
