@@ -24,7 +24,7 @@ from Services import opd_settings_service as opd_settings_svc
 from Services.ipd_helpers import get_active_admission_for_patient
 from Services.queue_helpers import appointment_status_value
 
-LIST_FILTERS = frozenset({"all", "scheduled", "pending", "completed", "cancelled"})
+LIST_FILTERS = frozenset({"all", "scheduled", "pending", "completed", "cancelled", "bill_search"})
 LIST_SORT_FIELDS = frozenset({"scheduled_at"})
 SORT_ORDERS = frozenset({"asc", "desc"})
 _OPD_LIST_STATUSES = (
@@ -549,9 +549,68 @@ def _join_matching_visit(q, db: Session):
     return q.outerjoin(visit_col, visit_col.id == _matching_visit_id_subquery(db)), visit_col
 
 
+def filter_appointments_for_bill_search(q, db: Session):
+    linked_visit_id = (
+        db.query(OpdVisit.id)
+        .filter(
+            OpdVisit.appointment_id == Appointment.id,
+            OpdVisit.tenant_id == Appointment.tenant_id,
+            OpdVisit.status != "cancelled",
+        )
+        .order_by(OpdVisit.id.desc())
+        .correlate(Appointment)
+        .limit(1)
+        .scalar_subquery()
+    )
+    legacy_visit_id = (
+        db.query(OpdVisit.id)
+        .filter(
+            OpdVisit.appointment_id.is_(None),
+            OpdVisit.patient_id == Appointment.patient_id,
+            OpdVisit.tenant_id == Appointment.tenant_id,
+            OpdVisit.doctor_id == Appointment.doctor_id,
+            OpdVisit.department_id == Appointment.department_id,
+            OpdVisit.status != "cancelled",
+            func.date(func.timezone("Asia/Kolkata", OpdVisit.visit_date))
+            == func.date(func.timezone("Asia/Kolkata", Appointment.scheduled_at)),
+        )
+        .order_by(OpdVisit.visit_date.desc(), OpdVisit.id.desc())
+        .correlate(Appointment)
+        .limit(1)
+        .scalar_subquery()
+    )
+    visit = aliased(OpdVisit)
+    q = q.outerjoin(visit, visit.id == func.coalesce(linked_visit_id, legacy_visit_id))
+    # Match the Scheduled tab's payment check. Unpaid scheduled rows display as Pending.
+    payment_status = func.lower(visit.payment_status)
+    paid = or_(
+        payment_status == "paid",
+        and_(
+            or_(visit.grand_total > 0, payment_status == "partial"),
+            _visit_balance_expr(visit) <= 0.01,
+        ),
+    )
+    appointment_type = func.lower(
+        func.trim(func.coalesce(func.nullif(Appointment.appointment_type, ""), "opd"))
+    )
+    return q.filter(
+        appointment_type.in_(("opd", "follow-up", "follow_up", "followup")),
+        or_(
+            Appointment.status == AppointmentStatus.completed,
+            and_(
+                Appointment.status == AppointmentStatus.scheduled,
+                paid,
+            ),
+        ),
+    )
+
+
 def _apply_list_filter(q, db: Session, list_filter: Optional[str]):
     if not list_filter:
         return q
+
+    if list_filter == "bill_search":
+        return filter_appointments_for_bill_search(q, db)
 
     q = q.filter(Appointment.status.in_(_OPD_LIST_STATUSES))
 

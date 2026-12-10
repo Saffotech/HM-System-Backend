@@ -78,11 +78,14 @@ def list_patients(
     search: Optional[str] = None,
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    for_bill_search: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     _: bool = Depends(PermissionChecker("patients:view")),
 ):
-    return opd_service.list_patients(db, search=search, page=page, limit=limit)
+    return opd_service.list_patients(
+        db, search=search, page=page, limit=limit, for_bill_search=for_bill_search
+    )
 
 
 @router.get("/patient/{patient_id}", response_model=PatientOut)
@@ -489,7 +492,7 @@ def list_appointments(
     status: Optional[str] = Query(None),
     list_filter: Optional[str] = Query(
         None,
-        description="OPD list tab: all | scheduled | pending | completed | cancelled",
+        description="OPD appointment filter: all | scheduled | pending | completed | cancelled | bill_search",
     ),
     search: Optional[str] = Query(None, min_length=1),
     appointment_date: Optional[date] = Query(

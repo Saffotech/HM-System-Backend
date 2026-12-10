@@ -477,8 +477,8 @@ def validate_opd_billing_eligibility(
 
     The patient must belong to this hospital, must not have an active IPD stay,
     and must already have an OPD appointment that is theirs and still billable.
-    A second bill for that appointment is rejected. Registration and revisit
-    booking do not use this gate.
+    A new bill is blocked until the patient's outstanding OPD balances are cleared.
+    Registration and revisit booking do not use this gate.
     """
     if appointment_id is None:
         raise HTTPException(
@@ -513,11 +513,20 @@ def validate_opd_billing_eligibility(
 
     _assert_appointment_billable(apt)
 
-    existing = appointment_service._visit_for_appointment(db, apt)
-    if existing is not None and str(existing.status or "").lower() != "cancelled":
+    unpaid_bill = (
+        db.query(OpdVisit.id)
+        .filter(
+            OpdVisit.patient_id == patient.id,
+            OpdVisit.tenant_id == patient.tenant_id,
+            func.lower(func.coalesce(OpdVisit.status, "")) != "cancelled",
+            OpdVisit.balance_due > 0,
+        )
+        .first()
+    )
+    if unpaid_bill is not None:
         raise HTTPException(
             status_code=409,
-            detail="A bill already exists for this appointment.",
+            detail="Clear the patient's outstanding OPD balance before generating a new bill.",
         )
     return apt
 
@@ -717,7 +726,14 @@ def ensure_pending_appointment_bills(db: Session, registered_by: int) -> int:
     return created
 
 
-def list_patients(db: Session, search: Optional[str] = None, page: int = 1, limit: int = 20) -> dict:
+def list_patients(
+    db: Session,
+    search: Optional[str] = None,
+    page: int = 1,
+    limit: int = 20,
+    *,
+    for_bill_search: bool = False,
+) -> dict:
     # Bill view resolves a patient by UID (P-1042). That lookup must still find a
     # deactivated profile. Name, phone, and the default list stay active-only.
     term_raw = (search or "").strip()
@@ -729,6 +745,14 @@ def list_patients(db: Session, search: Optional[str] = None, page: int = 1, limi
     # Preserve existing inactive-patient handling.
     if not include_inactive:
         q = q.filter(Patient.is_active.is_(True))
+    if for_bill_search:
+        appointments = appointment_service.filter_appointments_for_bill_search(
+            db.query(Appointment.id), db
+        ).filter(
+            Appointment.patient_id == Patient.id,
+            Appointment.tenant_id == Patient.tenant_id,
+        )
+        q = q.filter(appointments.exists())
     # Match each word on its own. "Raju Khan" must hit first_name and last_name
     # on the same patient; one whole-string ilike matches neither column.
     for token in term_raw.split():
