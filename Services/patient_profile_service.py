@@ -18,7 +18,7 @@ from Models.user import User
 from Schemas.patient_profile_schema import PatientProfileUpdate
 from Services import opd_helpers as opd_h
 from Services import patient_billing_service, patient_history_service
-from Services.patient_portal_service import patient_for_user
+from Services.patient_portal_service import care_status_for_patient, patient_for_user
 
 # Optional free-text fields: stored trimmed, empty means "cleared".
 _TEXT_FIELDS = (
@@ -92,6 +92,7 @@ def get_profile(db: Session, user: User) -> dict:
         "self_registered": _self_registered(patient),
         "registered_at": patient.created_at,
         "hospital": _hospital(db, patient.tenant_id),
+        "care_status": care_status_for_patient(db, patient.id),
     }
 
 
@@ -155,4 +156,5 @@ def get_summary(db: Session, user: User) -> dict:
         "receipts": len(patient_billing_service.receipts(db, patient.id)),
         "outstanding_balance": outstanding,
         "upcoming_appointments": upcoming,
+        "care_status": care_status_for_patient(db, patient.id),
     }

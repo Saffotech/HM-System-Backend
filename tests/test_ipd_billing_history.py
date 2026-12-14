@@ -4,7 +4,11 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from Services.ipd_service import filter_billing_history_rows, summarize_admission_bills
+from Services.ipd_service import (
+    _align_open_bills_with_charges,
+    filter_billing_history_rows,
+    summarize_admission_bills,
+)
 
 
 def _bill(status="final", payment_status="pending", grand=1000, paid=0, balance=1000):
@@ -71,6 +75,39 @@ def test_multiple_invoices_sum_bill_headers_not_line_items():
     summary = summarize_admission_bills(bills, None)
     assert summary["total_bill"] == 5000
     assert summary["outstanding"] == 2000
+
+
+def _session():
+    db = SimpleNamespace(new=set(), dirty=set(), deleted=set(), committed=False, refreshed=[])
+    db.commit = lambda: setattr(db, "committed", True)
+    db.refresh = lambda bill: db.refreshed.append(bill.id)
+    return db
+
+
+def test_history_sync_commits_when_open_bill_grows(monkeypatch):
+    def sync(db, bill):
+        if bill.id == 1:
+            db.dirty.add(bill)
+            bill.grand_total = 6300
+
+    monkeypatch.setattr("Services.ipd_service._sync_open_bill_to_live_charges", sync)
+    db = _session()
+    bills = [SimpleNamespace(id=1, grand_total=3665), SimpleNamespace(id=2, grand_total=100)]
+    _align_open_bills_with_charges(db, bills)
+    assert bills[0].grand_total == 6300
+    assert db.committed is True
+    assert db.refreshed == [1, 2]
+
+
+def test_history_sync_does_not_commit_when_charges_are_unchanged(monkeypatch):
+    monkeypatch.setattr(
+        "Services.ipd_service._sync_open_bill_to_live_charges",
+        lambda db, bill: None,
+    )
+    db = _session()
+    _align_open_bills_with_charges(db, [SimpleNamespace(id=1, grand_total=3665)])
+    assert db.committed is False
+    assert db.refreshed == []
 
 
 def test_filters_do_not_need_the_summary_and_reject_bad_input():

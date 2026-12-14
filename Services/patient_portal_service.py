@@ -11,18 +11,115 @@ A patient cannot pass another person's id. Every query starts from
 patients.user_id of the current login.
 """
 
+from datetime import datetime
+
 from fastapi import HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from Models.department import Department
-from Models.opd_billing import Appointment
+from Models.ipd import IpdAdmission
+from Models.opd_billing import Appointment, AppointmentStatus
 from Models.patient import OpdVisit, Patient
 from Models.user import User
+from Services import opd_helpers as opd_h
 from Schemas.opd_schema import AppointmentCreate, CollectPayment, VisitBillingFields
 from Schemas.patient_portal_schema import PatientBookAppointment, PatientPayAppointment
 from Services import appointment_service, opd_service, opd_settings_service
 from config import settings
 from redis_client import departments_key, doctors_key, read_through
+
+
+# A visit in one of these states is finished. Anything else today is active OPD.
+_CLOSED_OPD_STATUSES = ("cancelled", "completed", "complete", "discharged")
+
+
+def resolve_care_status(
+    *,
+    admitted: bool,
+    active_opd: bool,
+    booked: bool,
+    discharged: bool,
+) -> str:
+    """ipd_admitted > opd > opd_booked > discharged > none."""
+    if admitted:
+        return "ipd_admitted"
+    if active_opd:
+        return "opd"
+    if booked:
+        return "opd_booked"
+    if discharged:
+        return "discharged"
+    return "none"
+
+
+def _care_day_start() -> datetime:
+    now = datetime.now(opd_h.IST)
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def care_status_for_patient(db: Session, patient_id: int) -> str:
+    """Current care for one hospital patient. Calculated here, never stored."""
+    start = _care_day_start()
+    admitted = (
+        db.query(IpdAdmission.id)
+        .filter(
+            IpdAdmission.patient_id == patient_id,
+            IpdAdmission.status == "admitted",
+        )
+        .first()
+        is not None
+    )
+    active_opd = (
+        db.query(OpdVisit.id)
+        .filter(
+            OpdVisit.patient_id == patient_id,
+            OpdVisit.visit_date >= start,
+            func.lower(func.coalesce(OpdVisit.status, "")).notin_(_CLOSED_OPD_STATUSES),
+        )
+        .first()
+        is not None
+    )
+    booked = (
+        db.query(Appointment.id)
+        .filter(
+            Appointment.patient_id == patient_id,
+            Appointment.status == AppointmentStatus.scheduled,
+            Appointment.scheduled_at >= start,
+        )
+        .first()
+        is not None
+    )
+    discharged = (
+        db.query(IpdAdmission.id)
+        .filter(
+            IpdAdmission.patient_id == patient_id,
+            IpdAdmission.status == "discharged",
+        )
+        .first()
+        is not None
+    )
+    return resolve_care_status(
+        admitted=admitted,
+        active_opd=active_opd,
+        booked=booked,
+        discharged=discharged,
+    )
+
+
+def care_status_for_user(db: Session, user: User) -> str | None:
+    """Patient logins only. Other roles get no field."""
+    role_name = user.role_obj.name if user.role_obj else ""
+    if role_name != "patient":
+        return None
+    patient = (
+        db.query(Patient)
+        .filter(Patient.user_id == user.id, Patient.is_active.is_(True))
+        .first()
+    )
+    if patient is None:
+        return "none"
+    return care_status_for_patient(db, patient.id)
 
 
 def require_patient_user(user: User) -> None:

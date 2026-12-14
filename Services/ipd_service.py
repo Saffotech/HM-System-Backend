@@ -1,4 +1,5 @@
 """IPD admissions, beds, visits, billing, discharge, and dashboard."""
+import logging
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Optional
@@ -48,6 +49,8 @@ from Services.ipd_notification_helpers import (
     notify_doctors_ipd_care_team_removed,
     notify_nurses_ipd_bed_patient,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _iso(dt: Optional[datetime]) -> Optional[str]:
@@ -736,37 +739,43 @@ def _charge_lines_for_admission(db: Session, admission: IpdAdmission) -> tuple[l
             }
         )
 
-    # Pharmacy dispensings linked via IPD prescriptions
+    # Pharmacy is optional on the invoice. A failed lookup must not roll back
+    # the session that generate_bill / collect_payment is using.
     try:
-        from Models.doctor_prescriptions import Prescription
-        from Models.pharmacy_dispensing import Dispensing, DispensingItem
+        with db.begin_nested():
+            from Models.doctor_prescriptions import Prescription
+            from Models.pharmacy_dispensing import Dispensing, DispensingItem
 
-        pharmacy_rows = (
-            db.query(DispensingItem, Dispensing)
-            .join(Dispensing, Dispensing.id == DispensingItem.dispensing_id)
-            .join(Prescription, Prescription.id == Dispensing.prescription_id)
-            .filter(Prescription.admission_id == admission.id)
-            .all()
-        )
-        from Services.ipd_billing_service import dispensed_medicine_amount
+            pharmacy_rows = (
+                db.query(DispensingItem, Dispensing)
+                .join(Dispensing, Dispensing.id == DispensingItem.dispensing_id)
+                .join(Prescription, Prescription.id == Dispensing.prescription_id)
+                .filter(Prescription.admission_id == admission.id)
+                .all()
+            )
+            from Services.ipd_billing_service import dispensed_medicine_amount
 
-        for item, _disp in pharmacy_rows:
-            amount = dispensed_medicine_amount(item.amount)
-            qty = max(int(item.quantity_dispensed or 1), 1)
-            unit = float(item.unit_price or 0) if item.unit_price is not None else (
-                round(amount / qty, 2) if qty and amount else 0.0
-            )
-            items.append(
-                {
-                    "description": f"Pharmacy — {item.medicine_name or 'Medicine'}",
-                    "qty": qty,
-                    "unit_price": unit,
-                    "amount": amount,
-                    "item_type": "pharmacy",
-                }
-            )
+            pharmacy_items = []
+            for item, _disp in pharmacy_rows:
+                amount = dispensed_medicine_amount(item.amount)
+                qty = max(int(item.quantity_dispensed or 1), 1)
+                unit = float(item.unit_price or 0) if item.unit_price is not None else (
+                    round(amount / qty, 2) if qty and amount else 0.0
+                )
+                pharmacy_items.append(
+                    {
+                        "description": f"Pharmacy — {item.medicine_name or 'Medicine'}",
+                        "qty": qty,
+                        "unit_price": unit,
+                        "amount": amount,
+                        "item_type": "pharmacy",
+                    }
+                )
+        items.extend(pharmacy_items)
     except Exception:
-        db.rollback()
+        logger.exception(
+            "Skipping pharmacy lines for IPD admission %s", admission.id
+        )
 
     lab_orders = (
         db.query(LabTestOrder)
@@ -1658,6 +1667,22 @@ def _sync_open_bill_to_live_charges(db: Session, bill: IpdBill) -> None:
     bill.payment_status = "partial" if paid > 0 else "pending"
     db.flush()
     db.expire(bill, ["items"])
+
+
+def _align_open_bills_with_charges(db: Session, bills: list) -> None:
+    """Apply the same open-invoice update a payment uses, before history is read.
+
+    Charges added after an invoice is generated stay off grand_total until
+    _sync_open_bill_to_live_charges runs. That used to happen only inside
+    collect_payment, so billing history showed the old total until someone paid.
+    """
+    for bill in bills:
+        _sync_open_bill_to_live_charges(db, bill)
+    if not (db.new or db.dirty or db.deleted):
+        return
+    db.commit()
+    for bill in bills:
+        db.refresh(bill)
 
 
 def collect_payment(
@@ -2578,6 +2603,7 @@ def patient_billing_history(
         .order_by(IpdBill.generated_at.desc(), IpdBill.id.desc())
         .all()
     )
+    _align_open_bills_with_charges(db, bills)
     claim = (
         db.query(IpdInsuranceClaim)
         .filter(IpdInsuranceClaim.admission_id == selected.id)

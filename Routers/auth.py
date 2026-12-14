@@ -297,7 +297,13 @@ def login(
     session_exp = int(
         (datetime.now(timezone.utc) + timedelta(minutes=settings.SESSION_ABSOLUTE_EXPIRE_MINUTES)).timestamp()
     )
-    return _issue_token_pair(user, db, session_exp)
+    tokens = _issue_token_pair(user, db, session_exp)
+    from Services.patient_portal_service import care_status_for_user
+
+    care_status = care_status_for_user(db, user)
+    if care_status is not None:
+        tokens["care_status"] = care_status
+    return tokens
 
 
 @router.post("/logout")
@@ -435,7 +441,10 @@ def get_me(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    return {
+    from Services.patient_portal_service import care_status_for_user
+
+    care_status = care_status_for_user(db, user)
+    payload = {
         "user_id": user.id,
         "email": user.email,
         "first_name": user.first_name,
@@ -450,3 +459,6 @@ def get_me(
         "hospital": _hospital_payload(user),
         **_module_access_payload(user, db),
     }
+    if care_status is not None:
+        payload["care_status"] = care_status
+    return payload

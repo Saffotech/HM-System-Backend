@@ -97,6 +97,12 @@ def change_password(db: Session, user: User, data: ChangePasswordRequest) -> dic
     """
     if not verify_password(data.current_password, user.password):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
+    email = (user.email or "").strip().lower()
+    if email and data.new_password.strip().lower() == email:
+        raise HTTPException(
+            status_code=422,
+            detail="New password cannot be your email address.",
+        )
     if data.current_password == data.new_password:
         raise HTTPException(status_code=422, detail="Choose a different password.")
     user.password = hash_password(data.new_password)
