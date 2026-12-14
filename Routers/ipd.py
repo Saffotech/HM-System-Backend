@@ -11,6 +11,7 @@ from Models.user import User
 from Schemas.ipd_schema import (
     IpdAdmitRequest,
     IpdAdmissionUpdate,
+    IpdBillingHistoryOut,
     IpdCareTeamAddRequest,
     IpdCollectPaymentRequest,
     IpdDischargeRequest,
@@ -508,4 +509,33 @@ def payments_history(
 ):
     return ipd_service.payment_history(
         db, search=search, payment_mode=payment_mode, page=page, limit=limit
+    )
+
+
+@router.get("/patients/{patient_id}/billing-history", response_model=IpdBillingHistoryOut)
+def patient_billing_history(
+    patient_id: int,
+    admission_id: Optional[int] = None,
+    record_type: Optional[str] = None,
+    search: Optional[str] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+    status: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: bool = Depends(PermissionChecker("ipd:bill:history")),
+):
+    return ipd_service.patient_billing_history(
+        db,
+        patient_id,
+        admission_id=admission_id,
+        record_type=record_type,
+        search=search,
+        from_date=from_date,
+        to_date=to_date,
+        status=status,
+        page=page,
+        limit=limit,
     )

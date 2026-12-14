@@ -267,3 +267,75 @@ class IpdBillPreviewOut(BaseModel):
     gst_percent: float
     gst_amount: float
     grand_total: float
+
+
+class IpdBillingHistoryAdmissionOut(BaseModel):
+    admission_id: int
+    admission_no: str
+    admitted_at: Optional[str] = None
+    discharged_at: Optional[str] = None
+    doctor: Optional[str] = None
+    department: Optional[str] = None
+    ward_name: Optional[str] = None
+    bed_number: Optional[str] = None
+    status: str
+
+
+class IpdBillingHistoryPatientOut(BaseModel):
+    patient_id: int
+    name: str
+    uhid: Optional[str] = None
+
+
+class IpdBillingHistorySummaryOut(BaseModel):
+    total_bill: float = 0
+    insurance_covered: float = 0
+    patient_payable: float = 0
+    total_paid: float = 0
+    outstanding: float = 0
+    insurance_claimed: float = 0
+    insurance_received: float = 0
+
+
+class IpdBillingHistoryRecordOut(BaseModel):
+    id: str
+    record_type: str
+    occurred_at: Optional[str] = None
+    bill_id: Optional[int] = None
+    bill_number: Optional[str] = None
+    receipt_no: Optional[str] = None
+    description: str
+    category: str
+    total_amount: Optional[float] = None
+    paid_amount: Optional[float] = None
+    balance_amount: Optional[float] = None
+    payment_mode: Optional[str] = None
+    status: str
+    reference: Optional[str] = None
+    admission_id: int
+    counts_toward_summary: bool = False
+
+
+class IpdBillingHistoryInsuranceOut(BaseModel):
+    claim_id: int
+    provider: str
+    policy_no: str
+    claim_status: str
+    claimed_amount: float
+    approved_amount: float
+    coverage_applied: float
+    insurance_received: float
+    patient_contribution: float
+    insurance_receivable: float
+
+
+class IpdBillingHistoryOut(BaseModel):
+    patient: IpdBillingHistoryPatientOut
+    selected_admission_id: Optional[int] = None
+    admissions: List[IpdBillingHistoryAdmissionOut] = Field(default_factory=list)
+    summary: IpdBillingHistorySummaryOut
+    insurance: List[IpdBillingHistoryInsuranceOut] = Field(default_factory=list)
+    records: List[IpdBillingHistoryRecordOut] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    limit: int = 20

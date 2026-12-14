@@ -1,5 +1,6 @@
 """IPD admissions, beds, visits, billing, discharge, and dashboard."""
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
@@ -2261,3 +2262,436 @@ def ward_stats(db: Session):
             }
         )
     return {"wards": wards}
+
+
+_HISTORY_RECORD_TYPES = frozenset({"bill", "payment", "charge", "insurance"})
+_HISTORY_STATUSES = frozenset({
+    "Paid",
+    "Partly paid",
+    "Outstanding",
+    "Received",
+    "Billed",
+    "Unbilled",
+    "Draft",
+    "Cancelled",
+    "Pending",
+    "Approved",
+    "Settled",
+    "Rejected",
+    "Under review",
+})
+_COUNTABLE_BILL_STATUSES = frozenset({"final"})
+_COVERING_CLAIM_STATUSES = frozenset({"approved", "settled"})
+
+
+def _dec(value) -> Decimal:
+    return Decimal(str(value if value is not None else 0)).quantize(Decimal("0.01"))
+
+
+def _dec_float(value: Decimal) -> float:
+    return float(value)
+
+
+def _bill_counts(bill: IpdBill) -> bool:
+    return (bill.status or "") in _COUNTABLE_BILL_STATUSES
+
+
+def _bill_history_status(bill: IpdBill) -> str:
+    if bill.status == "void":
+        return "Cancelled"
+    if bill.status == "draft":
+        return "Draft"
+    key = (bill.payment_status or "").lower()
+    if key == "paid":
+        return "Paid"
+    if key == "partial":
+        return "Partly paid"
+    return "Outstanding"
+
+
+def _claim_history_status(claim_status: Optional[str]) -> str:
+    key = (claim_status or "pending").strip().lower()
+    return {
+        "pending": "Pending",
+        "under_review": "Under review",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "settled": "Settled",
+    }.get(key, key.replace("_", " ").title())
+
+
+def _insurance_received(claim: IpdInsuranceClaim) -> Decimal:
+    total = Decimal("0.00")
+    for row in claim.insurance_payments or []:
+        if isinstance(row, dict):
+            total += _dec(row.get("amount"))
+    return total
+
+
+def summarize_admission_bills(
+    bills: list,
+    claim: Optional[IpdInsuranceClaim],
+) -> dict:
+    """Cards for one admission. Void and draft bills, and charge lines, are excluded."""
+    total_bill = Decimal("0.00")
+    total_paid = Decimal("0.00")
+    outstanding = Decimal("0.00")
+    for bill in bills:
+        if not _bill_counts(bill):
+            continue
+        total_bill += _dec(bill.grand_total)
+        total_paid += _dec(bill.paid_amount)
+        outstanding += _dec(bill.balance_due)
+
+    claimed = _dec(claim.claimed_amount) if claim else Decimal("0.00")
+    approved = _dec(claim.approved_amount) if claim else Decimal("0.00")
+    received = _insurance_received(claim) if claim else Decimal("0.00")
+    covered = Decimal("0.00")
+    if claim and (claim.claim_status or "").lower() in _COVERING_CLAIM_STATUSES:
+        covered = min(approved, total_bill)
+
+    payable = total_bill - covered
+    if payable < 0:
+        payable = Decimal("0.00")
+    return {
+        "total_bill": _dec_float(total_bill),
+        "insurance_covered": _dec_float(covered),
+        "patient_payable": _dec_float(payable),
+        "total_paid": _dec_float(total_paid),
+        "outstanding": _dec_float(outstanding),
+        "insurance_claimed": _dec_float(claimed),
+        "insurance_received": _dec_float(received),
+    }
+
+
+def _parse_history_day(value: Optional[str], label: str) -> Optional[date]:
+    if value is None or not str(value).strip():
+        return None
+    try:
+        return date.fromisoformat(str(value).strip()[:10])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid {label}") from exc
+
+
+def _row_day(occurred_at: Optional[str]) -> Optional[date]:
+    if not occurred_at:
+        return None
+    try:
+        raw = occurred_at.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    return dt.astimezone(ZoneInfo("Asia/Kolkata")).date()
+
+
+def filter_billing_history_rows(
+    rows: list[dict],
+    *,
+    record_type: Optional[str] = None,
+    search: Optional[str] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+    status: Optional[str] = None,
+) -> list[dict]:
+    kind = (record_type or "").strip().lower()
+    if kind and kind not in _HISTORY_RECORD_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="record_type must be bill, payment, charge, or insurance",
+        )
+    want_status = (status or "").strip()
+    if want_status and want_status not in _HISTORY_STATUSES:
+        raise HTTPException(status_code=400, detail="Unknown status filter")
+    start = _parse_history_day(from_date, "from_date")
+    end = _parse_history_day(to_date, "to_date")
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="from_date is after to_date")
+    needle = (search or "").strip().lower()
+
+    kept = []
+    for row in rows:
+        if kind and row["record_type"] != kind:
+            continue
+        if want_status and row["status"] != want_status:
+            continue
+        day = _row_day(row.get("occurred_at"))
+        if start and (day is None or day < start):
+            continue
+        if end and (day is None or day > end):
+            continue
+        if needle:
+            hay = " ".join(
+                str(row.get(key) or "")
+                for key in ("bill_number", "receipt_no", "description", "reference")
+            ).lower()
+            if needle not in hay:
+                continue
+        kept.append(row)
+    return kept
+
+
+def _history_receipt_no(txn_id: int) -> str:
+    return f"IPD-RCPT-{txn_id:05d}"
+
+
+def _charge_rows(admission_id: int, billing: Optional[IpdAdmissionBilling], has_final_bill: bool) -> list[dict]:
+    if not billing:
+        return []
+    rows = []
+    for index, raw in enumerate(billing.daily_charges or []):
+        if not isinstance(raw, dict):
+            continue
+        amount = _dec(raw.get("amount"))
+        if amount == 0:
+            continue
+        charge_date = str(raw.get("charge_date") or raw.get("chargeDate") or "")[:10]
+        occurred = f"{charge_date}T00:00:00+05:30" if charge_date else None
+        category = str(raw.get("charge_category") or raw.get("category") or "miscellaneous")
+        description = str(
+            raw.get("item_name")
+            or raw.get("particulars")
+            or raw.get("description")
+            or raw.get("head")
+            or category
+        )
+        rows.append(
+            {
+                "id": f"charge:{admission_id}:{index}",
+                "record_type": "charge",
+                "occurred_at": occurred,
+                "bill_id": None,
+                "bill_number": None,
+                "receipt_no": None,
+                "description": description,
+                "category": category,
+                "total_amount": _dec_float(amount),
+                "paid_amount": None,
+                "balance_amount": None,
+                "payment_mode": None,
+                "status": "Billed" if has_final_bill else "Unbilled",
+                "reference": None,
+                "admission_id": admission_id,
+                "counts_toward_summary": False,
+            }
+        )
+    return rows
+
+
+def patient_billing_history(
+    db: Session,
+    patient_id: int,
+    *,
+    admission_id: Optional[int] = None,
+    record_type: Optional[str] = None,
+    search: Optional[str] = None,
+    from_date: Optional[str] = None,
+    to_date: Optional[str] = None,
+    status: Optional[str] = None,
+    page: int = 1,
+    limit: int = 20,
+) -> dict:
+    """Read-only billing history for one patient and one admission.
+
+    Tenant scope comes from the session filter. Financial cards use final bills
+    only. Charge lines are listed and are not added to those cards.
+    """
+    page = max(1, page)
+    limit = min(max(1, limit), 100)
+
+    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+
+    admissions = (
+        db.query(IpdAdmission)
+        .filter(IpdAdmission.patient_id == patient.id)
+        .order_by(IpdAdmission.admitted_at.desc(), IpdAdmission.id.desc())
+        .all()
+    )
+    if admission_id is not None and not any(row.id == admission_id for row in admissions):
+        raise HTTPException(status_code=404, detail="IPD admission not found")
+
+    dept_ids = {row.department_id for row in admissions if row.department_id}
+    doctor_ids = {row.doctor_id for row in admissions if row.doctor_id}
+    departments = {
+        row.id: row.name
+        for row in (
+            db.query(Department).filter(Department.id.in_(dept_ids)).all() if dept_ids else []
+        )
+    }
+    doctors = {}
+    if doctor_ids:
+        for user in db.query(User).filter(User.id.in_(doctor_ids)).all():
+            doctors[user.id] = h.display_name(user.first_name, user.last_name, prefix="Dr. ")
+
+    admission_rows = [
+        {
+            "admission_id": row.id,
+            "admission_no": row.admission_no,
+            "admitted_at": _iso(row.admitted_at),
+            "discharged_at": _iso(row.discharged_at),
+            "doctor": doctors.get(row.doctor_id),
+            "department": departments.get(row.department_id),
+            "ward_name": row.ward_name,
+            "bed_number": row.bed_number,
+            "status": row.status,
+        }
+        for row in admissions
+    ]
+
+    empty_summary = {
+        "total_bill": 0.0,
+        "insurance_covered": 0.0,
+        "patient_payable": 0.0,
+        "total_paid": 0.0,
+        "outstanding": 0.0,
+        "insurance_claimed": 0.0,
+        "insurance_received": 0.0,
+    }
+    payload = {
+        "patient": {
+            "patient_id": patient.id,
+            "name": h.display_name(patient.first_name, patient.last_name),
+            "uhid": patient.patient_uid,
+        },
+        "selected_admission_id": None,
+        "admissions": admission_rows,
+        "summary": empty_summary,
+        "insurance": [],
+        "records": [],
+        "total": 0,
+        "page": page,
+        "limit": limit,
+    }
+    if not admissions:
+        return payload
+
+    selected = next((row for row in admissions if row.id == admission_id), admissions[0])
+    payload["selected_admission_id"] = selected.id
+
+    bills = (
+        db.query(IpdBill)
+        .options(selectinload(IpdBill.items), selectinload(IpdBill.payments))
+        .filter(IpdBill.admission_id == selected.id)
+        .order_by(IpdBill.generated_at.desc(), IpdBill.id.desc())
+        .all()
+    )
+    claim = (
+        db.query(IpdInsuranceClaim)
+        .filter(IpdInsuranceClaim.admission_id == selected.id)
+        .first()
+    )
+    billing = (
+        db.query(IpdAdmissionBilling)
+        .filter(IpdAdmissionBilling.admission_id == selected.id)
+        .first()
+    )
+    payload["summary"] = summarize_admission_bills(bills, claim)
+
+    records: list[dict] = []
+    for bill in bills:
+        records.append(
+            {
+                "id": f"bill:{bill.id}",
+                "record_type": "bill",
+                "occurred_at": _iso(bill.generated_at or bill.created_at),
+                "bill_id": bill.id,
+                "bill_number": bill.bill_number,
+                "receipt_no": None,
+                "description": "IPD invoice",
+                "category": "Bill",
+                "total_amount": _dec_float(_dec(bill.grand_total)),
+                "paid_amount": _dec_float(_dec(bill.paid_amount)),
+                "balance_amount": _dec_float(_dec(bill.balance_due)),
+                "payment_mode": bill.payment_mode,
+                "status": _bill_history_status(bill),
+                "reference": None,
+                "admission_id": selected.id,
+                "counts_toward_summary": _bill_counts(bill),
+            }
+        )
+        for txn in bill.payments or []:
+            records.append(
+                {
+                    "id": f"payment:{txn.id}",
+                    "record_type": "payment",
+                    "occurred_at": _iso(txn.paid_at),
+                    "bill_id": bill.id,
+                    "bill_number": bill.bill_number,
+                    "receipt_no": _history_receipt_no(txn.id),
+                    "description": _norm_payment_mode(txn.payment_mode),
+                    "category": "Payment",
+                    "total_amount": None,
+                    "paid_amount": _dec_float(_dec(txn.amount)),
+                    "balance_amount": None,
+                    "payment_mode": _norm_payment_mode(txn.payment_mode),
+                    "status": "Received",
+                    "reference": txn.transaction_reference,
+                    "admission_id": selected.id,
+                    "counts_toward_summary": False,
+                }
+            )
+
+    has_final = any(_bill_counts(bill) for bill in bills)
+    records.extend(_charge_rows(selected.id, billing, has_final))
+
+    if claim:
+        covered = _dec(payload["summary"]["insurance_covered"])
+        received = _insurance_received(claim)
+        approved = _dec(claim.approved_amount)
+        receivable = approved - received
+        if receivable < 0:
+            receivable = Decimal("0.00")
+        contribution = _dec(payload["summary"]["patient_payable"])
+        records.append(
+            {
+                "id": f"insurance:{claim.id}",
+                "record_type": "insurance",
+                "occurred_at": _iso(claim.created_at),
+                "bill_id": None,
+                "bill_number": None,
+                "receipt_no": None,
+                "description": claim.insurer,
+                "category": claim.claim_type,
+                "total_amount": _dec_float(approved),
+                "paid_amount": _dec_float(received),
+                "balance_amount": _dec_float(receivable),
+                "payment_mode": None,
+                "status": _claim_history_status(claim.claim_status),
+                "reference": claim.policy_no,
+                "admission_id": selected.id,
+                "counts_toward_summary": False,
+            }
+        )
+        payload["insurance"] = [
+            {
+                "claim_id": claim.id,
+                "provider": claim.insurer,
+                "policy_no": claim.policy_no,
+                "claim_status": claim.claim_status,
+                "claimed_amount": _dec_float(_dec(claim.claimed_amount)),
+                "approved_amount": _dec_float(approved),
+                "coverage_applied": _dec_float(covered),
+                "insurance_received": _dec_float(received),
+                "patient_contribution": _dec_float(contribution),
+                "insurance_receivable": _dec_float(receivable),
+            }
+        ]
+
+    records.sort(
+        key=lambda row: (row.get("occurred_at") or "", row["id"]),
+        reverse=True,
+    )
+    filtered = filter_billing_history_rows(
+        records,
+        record_type=record_type,
+        search=search,
+        from_date=from_date,
+        to_date=to_date,
+        status=status,
+    )
+    payload["total"] = len(filtered)
+    payload["records"] = filtered[(page - 1) * limit : page * limit]
+    return payload
