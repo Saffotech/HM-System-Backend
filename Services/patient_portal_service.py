@@ -107,16 +107,48 @@ def care_status_for_patient(db: Session, patient_id: int) -> str:
     )
 
 
-def care_status_for_user(db: Session, user: User) -> str | None:
-    """Patient logins only. Other roles get no field."""
-    role_name = user.role_obj.name if user.role_obj else ""
-    if role_name != "patient":
-        return None
+def _patient_linked_to_user(db: Session, user: User) -> Patient | None:
+    """Hospital patient for this login.
+
+    Desk registration used to create the user without writing patients.user_id.
+    Match that leftover row by the UHID stored as the login username, once.
+    """
     patient = (
         db.query(Patient)
         .filter(Patient.user_id == user.id, Patient.is_active.is_(True))
         .first()
     )
+    if patient is not None:
+        return patient
+    username = (user.username or "").strip()
+    if not username:
+        return None
+    patient = (
+        db.query(Patient)
+        .filter(
+            Patient.user_id.is_(None),
+            Patient.is_active.is_(True),
+            Patient.patient_uid == username,
+        )
+        .first()
+    )
+    if patient is None:
+        return None
+    pending = bool(db.new) or bool(db.dirty) or bool(db.deleted)
+    patient.user_id = user.id
+    if pending:
+        db.flush()
+    else:
+        db.commit()
+    return patient
+
+
+def care_status_for_user(db: Session, user: User) -> str | None:
+    """Patient logins only. Other roles get no field."""
+    role_name = user.role_obj.name if user.role_obj else ""
+    if role_name != "patient":
+        return None
+    patient = _patient_linked_to_user(db, user)
     if patient is None:
         return "none"
     return care_status_for_patient(db, patient.id)
@@ -131,11 +163,7 @@ def require_patient_user(user: User) -> None:
 def patient_for_user(db: Session, user: User) -> Patient:
     """The hospital patient row created at self-register, or linked by the desk."""
     require_patient_user(user)
-    patient = (
-        db.query(Patient)
-        .filter(Patient.user_id == user.id, Patient.is_active.is_(True))
-        .first()
-    )
+    patient = _patient_linked_to_user(db, user)
     if patient is None:
         raise HTTPException(
             status_code=404,

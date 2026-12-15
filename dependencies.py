@@ -67,6 +67,14 @@ def module_denied_detail(db: Session, authorization: str | None, path: str) -> s
     db.info["tenant_id"] = user.tenant_id
     if user_has_module(db, user, module_key):
         return None
+    # Bed inventory is hospital setup (Admin → Settings → OPD), not the OPD desk.
+    # Admin and manager have no desk module, so /opd/beds was rejected before save.
+    role_name = user.role_obj.name if user.role_obj else ""
+    bed_path = path.split("?", 1)[0].rstrip("/")
+    if role_name in {"admin", "manager"} and (
+        bed_path == "/opd/beds" or bed_path.startswith("/opd/beds/")
+    ):
+        return None
     # IPD admit reads payment settings and searches registered patients through
     # these two OPD reads. The rest of /opd stays OPD-only.
     if (

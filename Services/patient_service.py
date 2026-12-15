@@ -174,20 +174,22 @@ def open_patient_login(
         raise HTTPException(status_code=409, detail="This email already has a login.")
     registrar = db.query(User).filter(User.id == registered_by).first()
     password = initial_password()
-    db.add(
-        User(
-            first_name=patient.first_name,
-            last_name=patient.last_name,
-            email=email,
-            username=patient.patient_uid,
-            password=hash_password(password),
-            role_id=_patient_role(db).id,
-            tenant_id=patient.tenant_id or (registrar.tenant_id if registrar else None),
-            phone=(patient.phone or "")[-15:] or None,
-            is_active=True,
-        )
+    user = User(
+        first_name=patient.first_name,
+        last_name=patient.last_name,
+        email=email,
+        username=patient.patient_uid,
+        password=hash_password(password),
+        role_id=_patient_role(db).id,
+        tenant_id=patient.tenant_id or (registrar.tenant_id if registrar else None),
+        phone=(patient.phone or "")[-15:] or None,
+        is_active=True,
     )
+    db.add(user)
     db.flush()
+    # Portal routes resolve the patient by this id. Without it, login succeeds
+    # and GET /patient/me returns 404.
+    patient.user_id = user.id
     return email, password
 
 
