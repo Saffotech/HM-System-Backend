@@ -1782,6 +1782,15 @@ def _charge_head_net(db: Session, admission: IpdAdmission) -> float:
     return round(max(0.0, gross - discount), 2)
 
 
+def _history_current_total(db: Session, admission: IpdAdmission) -> float:
+    """Live stay total for the history card. Issued-invoice cards stay separate."""
+    try:
+        preview = build_bill_preview(db, admission.id)
+    except HTTPException:
+        return 0.0
+    return _detail_running_total(db, admission, preview)
+
+
 def _detail_running_total(db: Session, admission: IpdAdmission, preview: IpdBillPreviewOut) -> float:
     """Match the bill detail Total: charge-head net, then the same GST."""
     net = _charge_head_net(db, admission)
@@ -2567,6 +2576,7 @@ def patient_billing_history(
     ]
 
     empty_summary = {
+        "current_total_bill": 0.0,
         "total_bill": 0.0,
         "insurance_covered": 0.0,
         "patient_payable": 0.0,
@@ -2615,6 +2625,7 @@ def patient_billing_history(
         .first()
     )
     payload["summary"] = summarize_admission_bills(bills, claim)
+    payload["summary"]["current_total_bill"] = _history_current_total(db, selected)
 
     records: list[dict] = []
     for bill in bills:

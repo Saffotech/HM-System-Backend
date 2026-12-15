@@ -27,7 +27,8 @@ Filters and paging do not change `summary`.
 
 For the selected admission, using final bills only (`IpdBill.status == "final"`):
 
-- **Total bill** = sum of `grand_total` (tax already inside that field).
+- **Current total bill** = the live billing-screen total (`_detail_running_total`), including charges that are not on an invoice yet. This does not change the issued-invoice cards.
+- **Total bill** (issued invoice total) = sum of `grand_total` (tax already inside that field).
 - **Total paid** = sum of `paid_amount` on those bills. Each `IpdPaymentTransaction` is its own history row and is not added again.
 - **Outstanding** = sum of `balance_due` on those bills.
 - **Insurance covered** = `approved_amount` only when `claim_status` is `approved` or `settled`, and never more than the total bill. A pending claim stays in `insurance` and does not reduce the patient payable.

@@ -288,6 +288,7 @@ class IpdBillingHistoryPatientOut(BaseModel):
 
 
 class IpdBillingHistorySummaryOut(BaseModel):
+    current_total_bill: float = 0
     total_bill: float = 0
     insurance_covered: float = 0
     patient_payable: float = 0
