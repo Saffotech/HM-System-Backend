@@ -67,6 +67,14 @@ def module_denied_detail(db: Session, authorization: str | None, path: str) -> s
     db.info["tenant_id"] = user.tenant_id
     if user_has_module(db, user, module_key):
         return None
+    # IPD admit reads payment settings and searches registered patients through
+    # these two OPD reads. The rest of /opd stays OPD-only.
+    if (
+        module_key == "opd"
+        and path.rstrip("/") in {"/opd/settings", "/opd/patients"}
+        and user_has_module(db, user, "ipd")
+    ):
+        return None
     return f"Module access denied: {module_key}"
 
 PLATFORM_ROLES = frozenset({"platform_admin", "crm", "accountant", "legal_finance"})
@@ -193,8 +201,8 @@ class RequireModule:
 # Checks permission against live role permissions (DB), with JWT as fallback.
 # Live DB check means seed/role updates apply without waiting for token re-issue.
 class PermissionChecker:
-    def __init__(self, required_permission: str):
-        self.required_permission = required_permission
+    def __init__(self, required_permission: str, *also_allowed: str):
+        self.required_permissions = (required_permission, *also_allowed)
 
     def __call__(
         self,
@@ -234,10 +242,11 @@ class PermissionChecker:
             else:
                 permissions = token_permissions
 
-            if self.required_permission not in permissions:
+            if not any(name in permissions for name in self.required_permissions):
+                needed = " or ".join(self.required_permissions)
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Permission denied: {self.required_permission} required",
+                    detail=f"Permission denied: {needed} required",
                 )
             return True
         except JWTError:

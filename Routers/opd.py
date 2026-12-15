@@ -55,9 +55,14 @@ def dashboard(
 def get_opd_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    _: bool = Depends(PermissionChecker("opd:view")),
+    _: bool = Depends(PermissionChecker(
+        "opd:view",
+        "ipd:admission:create",
+        "ipd:bill:view",
+        "ipd:pricing",
+    )),
 ):
-    """Read-only OPD operational settings for Billing Counter."""
+    """Read-only hospital billing settings for OPD, and for IPD admit and billing."""
     return opd_settings_service.get_settings(db)
 
 
@@ -83,8 +88,16 @@ def list_patients(
     current_user: User = Depends(get_current_user),
     _: bool = Depends(PermissionChecker("patients:view")),
 ):
+    from Services.module_access_service import module_for_role
+    from Services.role_policy import caller_role_name
+
     return opd_service.list_patients(
-        db, search=search, page=page, limit=limit, for_bill_search=for_bill_search
+        db,
+        search=search,
+        page=page,
+        limit=limit,
+        for_bill_search=for_bill_search,
+        ipd_existing_patient=module_for_role(caller_role_name(current_user)) == "ipd",
     )
 
 

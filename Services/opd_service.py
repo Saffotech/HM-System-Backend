@@ -733,6 +733,7 @@ def list_patients(
     limit: int = 20,
     *,
     for_bill_search: bool = False,
+    ipd_existing_patient: bool = False,
 ) -> dict:
     # Bill view resolves a patient by UID (P-1042). That lookup must still find a
     # deactivated profile. Name, phone, and the default list stay active-only.
@@ -740,8 +741,20 @@ def list_patients(
     include_inactive = bool(re.fullmatch(r"P-\d+", term_raw, flags=re.IGNORECASE))
     q = db.query(Patient)
 
-    # OPD should display only patients registered through OPD.
-    q = q.filter(Patient.registration_source == RegistrationSource.OPD)
+    if ipd_existing_patient:
+        # IPD admit search: registered patients only. Anyone already admitted
+        # or discharged stays out of this list.
+        stayed = (
+            db.query(IpdAdmission.id)
+            .filter(
+                IpdAdmission.patient_id == Patient.id,
+                IpdAdmission.status.in_(("admitted", "discharged")),
+            )
+        )
+        q = q.filter(~stayed.exists())
+    else:
+        # OPD should display only patients registered through OPD.
+        q = q.filter(Patient.registration_source == RegistrationSource.OPD)
     # Preserve existing inactive-patient handling.
     if not include_inactive:
         q = q.filter(Patient.is_active.is_(True))
