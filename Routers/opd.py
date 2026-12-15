@@ -266,6 +266,11 @@ def create_visit_for_patient(
     current_user: User = Depends(get_current_user),
     _: bool = Depends(PermissionChecker("opd:create")),
 ):
+    if data.waive_registration_fee and not opd_settings_service._is_admin(current_user):
+        raise HTTPException(
+            status_code=403,
+            detail="Waiving the registration fee requires an administrator.",
+        )
     if not pay_later:
         opd_settings_service.validate_payment_mode(db, payment_mode=payment_mode)
     result = opd_service.create_visit_for_existing_patient(
@@ -307,7 +312,15 @@ def generate_bill(
         except HTTPException:
             opd_service.release_fresh_unbilled_appointment(db, data.appointment_id)
             raise
-    result = opd_service.generate_bill(db, data, current_user.id)
+    is_admin = opd_settings_service._is_admin(current_user)
+    result = opd_service.generate_bill(
+        db,
+        data,
+        current_user.id,
+        allow_exclude_consultation=is_admin,
+        allow_manual_price=is_admin,
+        allow_registration_waiver=is_admin,
+    )
     opd_audit.log_bill_generate(
         db,
         actor=current_user,
@@ -369,7 +382,12 @@ def update_bill(
         opd_settings_service.validate_discount(
             db, current_user=current_user, discount_percent=data.discount_percent,
         )
-    result = opd_service.update_bill(db, visit_id, data)
+    result = opd_service.update_bill(
+        db,
+        visit_id,
+        data,
+        allow_price_override=opd_settings_service._is_admin(current_user),
+    )
     opd_audit.log_bill_update(
         db,
         actor=current_user,

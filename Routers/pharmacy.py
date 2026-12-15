@@ -78,8 +78,14 @@ def dispense_prescription(
     current_user: User = Depends(get_current_user),
     _: bool = Depends(PermissionChecker("prescriptions:dispense")),
 ):
+    from Services import opd_settings_service
+
     result = pharmacy_service.dispense_prescription(
-        db, prescription_id, data, current_user.id
+        db,
+        prescription_id,
+        data,
+        current_user.id,
+        allow_free_medicine=opd_settings_service._is_admin(current_user),
     )
     pharmacy_audit.log_dispense(
         db,

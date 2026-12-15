@@ -193,33 +193,28 @@ def _consultation_fee_for_generated_bill(
     *,
     requested: float,
     resolved: float,
-    registration_fee: float,
-    extra_items: Optional[List[dict]],
-    gst_percent: float,
-    pay_later: bool,
-    amount_received: Optional[float],
+    include_consultation: Optional[bool],
+    allow_exclude: bool,
+    allow_manual_price: bool,
 ) -> float:
-    """Consultation on Generate Bill is only the row still on the form.
+    """Consultation is a billed service. Payment amount does not remove it.
 
-    An explicit 0 is kept. The screen still sends the configured fee after that
-    row is removed, while Amount Received is the on-screen grand total of the
-    remaining items. When that payment matches those items and not the total
-    that includes consultation, the removed charge is not billed.
+    include_consultation false is an explicit waiver and needs an administrator.
+    A requested fee is used only when manual prices are allowed and the user
+    may override. Otherwise the configured doctor fee is billed.
     """
     if not pricing.consultation_enabled:
         return 0.0
-    if requested <= 0:
+    if include_consultation is False:
+        if not allow_exclude:
+            raise HTTPException(
+                status_code=403,
+                detail="Removing the consultation charge requires an administrator.",
+            )
         return 0.0
-    fee = requested if bool(pricing.allow_manual_price_entry) else resolved
-    base = float(registration_fee) + _extra_items_subtotal(extra_items)
-    _, _, total_without = h.bill_totals_from_subtotal(base, gst_percent)
-    _, _, total_with = h.bill_totals_from_subtotal(base + fee, gst_percent)
-    if pay_later or amount_received is None:
-        return fee
-    paid_now = float(amount_received)
-    if _money_close(paid_now, total_without) and not _money_close(paid_now, total_with):
-        return 0.0
-    return fee
+    if allow_manual_price and requested > 0:
+        return float(requested)
+    return float(resolved)
 
 
 def create_visit(
@@ -234,6 +229,11 @@ def create_visit(
     extra_items: Optional[List[dict]] = None,
     transaction_reference: Optional[str] = None,
     bill_from_selection: bool = False,
+    include_consultation: Optional[bool] = None,
+    allow_exclude_consultation: bool = False,
+    allow_manual_price: bool = False,
+    discount_percent: float = 0.0,
+    allow_registration_waiver: bool = False,
 ) -> OpdVisit:
     # Prevent normal OPD visits for currently admitted IPD patients.
     _ensure_patient_not_active_in_ipd(db, patient.id)
@@ -247,19 +247,20 @@ def create_visit(
         doctor_id=billing.doctor_id,
         department_id=billing.department_id,
         registration_fee=billing.registration_fee,
+        allow_registration_waiver=allow_registration_waiver,
     )
-    extra_items = opd_settings_service.validate_extra_bill_items(pricing, extra_items)
+    extra_items = opd_settings_service.validate_extra_bill_items(
+        pricing, extra_items, allow_custom_price=allow_manual_price
+    )
 
     if bill_from_selection:
         consultation_fee = _consultation_fee_for_generated_bill(
             pricing,
             requested=float(billing.consultation_fee or 0),
             resolved=consultation_fee,
-            registration_fee=registration_fee,
-            extra_items=extra_items,
-            gst_percent=gst_percent,
-            pay_later=pay_later,
-            amount_received=amount_received,
+            include_consultation=include_consultation,
+            allow_exclude=allow_exclude_consultation,
+            allow_manual_price=allow_manual_price and bool(pricing.allow_manual_price_entry),
         )
 
     subtotal = registration_fee + consultation_fee
@@ -267,6 +268,11 @@ def create_visit(
         for item in extra_items:
             subtotal += round(item["qty"] * item["unit_price"], 2)
 
+    gross_subtotal = round(subtotal, 2)
+    discount_amount = 0.0
+    if discount_percent and discount_percent > 0 and gross_subtotal > 0:
+        discount_amount = round(gross_subtotal * float(discount_percent) / 100.0, 2)
+        subtotal = round(gross_subtotal - discount_amount, 2)
     subtotal, gst_amount, grand_total = h.bill_totals_from_subtotal(subtotal, gst_percent)
     bill_number, token_number = h.next_visit_numbers(db)
 
@@ -308,6 +314,16 @@ def create_visit(
     h.save_default_bill_items(db, visit, doctor)
     if extra_items:
         h.save_extra_bill_items(db, visit.id, extra_items)
+    if discount_amount > 0:
+        db.add(
+            BillItem(
+                visit_id=visit.id,
+                description="Discount",
+                qty=1,
+                unit_price=-discount_amount,
+                amount=-discount_amount,
+            )
+        )
 
     if paid > 0:
         h.record_payment(db, visit, paid, payment_mode, registered_by, transaction_reference)
@@ -401,6 +417,7 @@ def create_visit_for_existing_patient(
         payment_mode=payment_mode,
         amount_received=amount_received,
         transaction_reference=transaction_reference,
+        allow_registration_waiver=bool(data.waive_registration_fee),
     )
 
     apt: Optional[Appointment] = None
@@ -561,7 +578,13 @@ def release_fresh_unbilled_appointment(db: Session, appointment_id: Optional[int
 
 
 def generate_bill(
-    db: Session, data: GenerateBillRequest, registered_by: int
+    db: Session,
+    data: GenerateBillRequest,
+    registered_by: int,
+    *,
+    allow_exclude_consultation: bool = False,
+    allow_manual_price: bool = False,
+    allow_registration_waiver: bool = False,
 ) -> VisitSuccessResponse:
     patient = h.get_patient(db, data.patient_id)
     apt = validate_opd_billing_eligibility(
@@ -569,7 +592,15 @@ def generate_bill(
         patient=patient,
         appointment_id=data.appointment_id,
     )
-    extra = [{"description": i.description, "qty": i.qty, "unit_price": i.unit_price} for i in data.extra_items]
+    extra = [
+        {
+            "description": i.description,
+            "qty": i.qty,
+            "unit_price": i.unit_price,
+            "reason": i.reason,
+        }
+        for i in data.extra_items
+    ]
 
     billing = VisitBillingFields(
         department_id=apt.department_id,
@@ -586,6 +617,11 @@ def generate_bill(
         extra_items=extra or None,
         transaction_reference=data.transaction_reference,
         bill_from_selection=True,
+        include_consultation=data.include_consultation,
+        allow_exclude_consultation=allow_exclude_consultation,
+        allow_manual_price=allow_manual_price,
+        discount_percent=float(data.discount_percent or 0),
+        allow_registration_waiver=allow_registration_waiver,
     )
     visit.appointment_id = apt.id
     db.flush()
@@ -673,6 +709,7 @@ def ensure_bill_for_appointment(
         pay_later=True,
         payment_mode="cash",
         amount_received=None,
+        allow_registration_waiver=True,
     )
     visit.appointment_id = apt.id
     if apt.scheduled_at is not None:
@@ -1064,7 +1101,13 @@ def collect_payment(db: Session, visit_id: int, data: CollectPayment, recorded_b
     return payload
 
 
-def update_bill(db: Session, visit_id: int, data: BillUpdateRequest) -> dict:
+def update_bill(
+    db: Session,
+    visit_id: int,
+    data: BillUpdateRequest,
+    *,
+    allow_price_override: bool = False,
+) -> dict:
     visit, patient, _, _ = h.get_visit_with_relations(db, visit_id)
 
     if visit.status == "cancelled":
@@ -1093,9 +1136,11 @@ def update_bill(db: Session, visit_id: int, data: BillUpdateRequest) -> dict:
         doctor_id=visit.doctor_id,
         department_id=visit.department_id,
         registration_fee=client_reg,
+        allow_registration_waiver=allow_price_override,
     )
     doctor_or_dept_changed = "department_id" in updates or "doctor_id" in updates
-    if pricing.allow_manual_price_entry:
+    manual_ok = bool(pricing.allow_manual_price_entry) and allow_price_override
+    if manual_ok:
         if "registration_fee" in updates:
             registration_fee = float(updates["registration_fee"])
         elif not doctor_or_dept_changed:
@@ -1108,21 +1153,31 @@ def update_bill(db: Session, visit_id: int, data: BillUpdateRequest) -> dict:
         else:
             gst_percent = float(pricing.gst_percent)
 
-    if "consultation_fee" in updates and pricing.consultation_enabled:
-        consultation_fee = float(updates["consultation_fee"])
-    else:
+        if "consultation_fee" in updates and pricing.consultation_enabled:
+            consultation_fee = float(updates["consultation_fee"])
+        elif not doctor_or_dept_changed:
+            consultation_fee = prev_consult
+    elif not doctor_or_dept_changed:
+        # Keep the snapshot already on this open bill. Do not take the client's fee.
+        registration_fee = prev_reg
         consultation_fee = prev_consult
+        gst_percent = prev_gst
+    # else doctor/department changed: resolved fees and hospital GST stand.
 
     visit.registration_fee = registration_fee
     visit.consultation_fee = consultation_fee
     visit.gst_percent = gst_percent
 
     # Capture existing extra lines before rebuild (when client did not send extras).
+    prior_discount = 0.0
+    for existing in h.list_bill_items(db, visit_id):
+        if existing.description == "Discount":
+            prior_discount = abs(float(existing.amount or 0))
     preserved_extras: List[dict] = []
     if extra_items_raw == "__unset__":
         existing_items = h.list_bill_items(db, visit_id)
         for item in existing_items:
-            if item.description == "Registration Fee" or "Consultation" in (item.description or ""):
+            if item.description in ("Registration Fee", "Discount") or "Consultation" in (item.description or ""):
                 continue
             preserved_extras.append(
                 {
@@ -1142,22 +1197,45 @@ def update_bill(db: Session, visit_id: int, data: BillUpdateRequest) -> dict:
                 "description": item["description"],
                 "qty": item["qty"],
                 "unit_price": item["unit_price"],
+                "reason": item.get("reason"),
             }
             for item in (extra_items_raw or [])
         ]
         validated = opd_settings_service.validate_extra_bill_items(
-            pricing, extras_source, strict=True
+            pricing,
+            extras_source,
+            strict=True,
+            allow_custom_price=manual_ok,
         )
     else:
         validated = opd_settings_service.validate_extra_bill_items(
-            pricing, preserved_extras, strict=False
+            pricing,
+            preserved_extras,
+            strict=False,
+            allow_custom_price=True,
         )
     extra_subtotal = (
         h.save_extra_bill_items(db, visit.id, validated) if validated else 0.0
     )
 
-    subtotal = visit.registration_fee + visit.consultation_fee + extra_subtotal
+    gross = visit.registration_fee + visit.consultation_fee + extra_subtotal
+    if "discount_percent" in updates and float(updates["discount_percent"] or 0) > 0:
+        discount_amount = round(gross * float(updates["discount_percent"]) / 100.0, 2)
+    else:
+        discount_amount = prior_discount
+    discount_amount = min(discount_amount, round(gross, 2))
+    subtotal = round(gross - discount_amount, 2)
     subtotal, gst_amount, grand_total = h.bill_totals_from_subtotal(subtotal, visit.gst_percent)
+    if discount_amount > 0:
+        db.add(
+            BillItem(
+                visit_id=visit.id,
+                description="Discount",
+                qty=1,
+                unit_price=-discount_amount,
+                amount=-discount_amount,
+            )
+        )
     visit.subtotal = subtotal
     visit.gst_amount = gst_amount
     visit.grand_total = grand_total

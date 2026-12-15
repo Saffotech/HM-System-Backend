@@ -490,16 +490,22 @@ def resolve_visit_fees(
     doctor_id: int,
     department_id: int,
     registration_fee: float,
+    allow_registration_waiver: bool = False,
 ) -> tuple[float, float, float]:
     """
     Apply Admin pricing to a visit.
 
-    - registration_fee: keep 0 (waived / revisit); otherwise use settings.
+    - registration_fee: the hospital fee, unless an authorized waiver passes
+      allow_registration_waiver and the requested fee is 0.
     - consultation_fee: 0 when consultation charges are disabled. Otherwise
-      doctor → department → hospital. Configured prices stay stored either way.
+      doctor → department → hospital.
     - gst_percent: always from settings.
     """
-    reg = 0.0 if float(registration_fee or 0) == 0 else float(pricing.registration_fee)
+    requested_reg = float(registration_fee or 0)
+    if requested_reg == 0 and allow_registration_waiver:
+        reg = 0.0
+    else:
+        reg = float(pricing.registration_fee)
     if pricing.consultation_enabled:
         consult = resolve_consultation_fee(
             pricing, doctor_id=doctor_id, department_id=department_id
@@ -526,6 +532,7 @@ def validate_extra_bill_items(
     extra_items: Optional[list[dict]],
     *,
     strict: bool = True,
+    allow_custom_price: bool = False,
 ) -> list[dict]:
     """
     Normalize extra line items against Admin bill_items.
@@ -539,7 +546,7 @@ def validate_extra_bill_items(
     if not extra_items:
         return []
 
-    allow_manual = bool(pricing.allow_manual_price_entry)
+    allow_manual = bool(pricing.allow_manual_price_entry) and allow_custom_price
     master = _active_bill_item_map(pricing)
     normalized: list[dict] = []
 
@@ -570,6 +577,16 @@ def validate_extra_bill_items(
             raise HTTPException(status_code=400, detail="Bill item unit_price must be >= 0")
 
         key = description.lower()
+        reason = str(item.get("reason") or "").strip()
+        catalog_price = master.get(key)
+        custom = allow_manual and (
+            catalog_price is None or abs(unit_price - catalog_price) > 0.009
+        )
+        if custom and len(reason) < 3:
+            raise HTTPException(
+                status_code=400,
+                detail="A custom price requires a short reason.",
+            )
         if not allow_manual:
             if key not in master:
                 if strict:

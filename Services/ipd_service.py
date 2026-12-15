@@ -614,7 +614,12 @@ def _visit_out(
 
 
 def add_doctor_visit(
-    db: Session, admission_id: int, data: IpdDoctorVisitCreate, recorded_by: int
+    db: Session,
+    admission_id: int,
+    data: IpdDoctorVisitCreate,
+    recorded_by: int,
+    *,
+    allow_manual_charge: bool = False,
 ) -> IpdDoctorVisitOut:
     admission = h.get_admission(db, admission_id)
     if admission.status != "admitted":
@@ -625,16 +630,21 @@ def add_doctor_visit(
         raise HTTPException(status_code=404, detail="Doctor not found")
 
     pricing = opd_settings_service.get_pricing(db)
-    if data.charge is not None:
-        charge = float(data.charge)
-    else:
-        charge = float(
-            opd_settings_service.resolve_consultation_fee(
-                pricing,
-                doctor_id=data.doctor_id,
-                department_id=admission.department_id or doctor.department_id,
-            )
+    resolved = float(
+        opd_settings_service.resolve_consultation_fee(
+            pricing,
+            doctor_id=data.doctor_id,
+            department_id=admission.department_id or doctor.department_id,
         )
+    )
+    charge = resolved
+    if (
+        data.charge is not None
+        and bool(pricing.allow_manual_price_entry)
+        and allow_manual_charge
+        and abs(float(data.charge) - resolved) > 0.009
+    ):
+        charge = float(data.charge)
 
     visit = IpdDoctorVisit(
         admission_id=admission.id,
@@ -1052,23 +1062,32 @@ def _paid_towards_admission(db: Session, admission_id: int) -> float:
 INSURANCE_SHARE_ITEM_TYPE = "insurance"
 
 
-def _cashless_insurance_share(db: Session, admission: IpdAdmission) -> tuple[float, float]:
-    """(Insurance cover, patient payments on the claim) for a cashless stay.
-
-    Cover is the approved amount, else the estimate, else the claimed amount.
-    Other stays return (0, 0).
-    """
-    from Services.ipd_insurance_split import coverage_limit
-
+def _cashless_claim(db: Session, admission: IpdAdmission):
     claim = (
         db.query(IpdInsuranceClaim)
         .filter(IpdInsuranceClaim.admission_id == admission.id)
         .first()
     )
     if not claim or claim.claim_type != "cashless":
+        return None
+    return claim
+
+
+def _cashless_insurance_share(db: Session, admission: IpdAdmission) -> tuple[float, float]:
+    """(Confirmed insurance cover, patient payments on the claim).
+
+    Cover is the approved amount on an approved, partially approved, or settled
+    cashless claim. Estimate and policy coverage are not cover. Other stays
+    return (0, 0).
+    """
+    from Services.ipd_insurance_split import coverage_limit
+
+    claim = _cashless_claim(db, admission)
+    if not claim:
         return 0.0, 0.0
     cover, _source = coverage_limit(
-        claim.approved_amount, claim.estimate_amount, claim.claimed_amount
+        claim.approved_amount,
+        claim_status=claim.claim_status,
     )
     claim_paid = sum(
         float(p.get("amount") or 0)
@@ -1076,6 +1095,87 @@ def _cashless_insurance_share(db: Session, admission: IpdAdmission) -> tuple[flo
         if isinstance(p, dict)
     )
     return round(cover, 2), round(max(claim_paid, 0.0), 2)
+
+
+def _insurance_less_amount(bill: IpdBill) -> float:
+    """Cover already written into an older patient-only invoice. Left unchanged."""
+    total = 0.0
+    for item in bill.items or []:
+        description = item.description or ""
+        if item.item_type == INSURANCE_SHARE_ITEM_TYPE or description.startswith(
+            "Less: insurance"
+        ):
+            total += abs(float(item.amount or 0))
+    return round(total, 2)
+
+
+def _bill_settlement(db: Session, bill: IpdBill) -> dict:
+    """Payer split for one invoice. Historical reduced invoices keep their totals."""
+    from Services.ipd_insurance_split import (
+        allocate_approval,
+        allocate_receipts,
+        invoice_settlement,
+    )
+
+    shrunk = _insurance_less_amount(bill)
+    if shrunk > 0.009:
+        paid = round(float(bill.paid_amount or 0), 2)
+        balance = round(max(float(bill.balance_due or 0), 0), 2)
+        return {
+            "grand_total": round(float(bill.grand_total or 0), 2),
+            "insurance_alloc": shrunk,
+            "patient_payable": round(float(bill.grand_total or 0), 2),
+            "patient_outstanding": balance,
+            "insurance_outstanding": 0.0,
+            "balance_due": balance,
+            "payment_status": bill.payment_status,
+            "historical_reduced_invoice": True,
+            "patient_paid": paid,
+        }
+
+    admission = h.get_admission(db, bill.admission_id)
+    cover, _claim_paid = _cashless_insurance_share(db, admission)
+    bills = _non_void_bills(db, admission.id)
+    allocs = allocate_approval([float(b.grand_total or 0) for b in bills], cover)
+    received = 0.0
+    claim = _cashless_claim(db, admission)
+    if claim:
+        received = round(
+            sum(
+                float(p.get("amount") or 0)
+                for p in (claim.insurance_payments or [])
+                if isinstance(p, dict)
+            ),
+            2,
+        )
+    applied = allocate_receipts(allocs, received)
+    index = next((i for i, row in enumerate(bills) if row.id == bill.id), None)
+    insurance_alloc = allocs[index] if index is not None else 0.0
+    insurance_received = applied[index] if index is not None else 0.0
+    settlement = invoice_settlement(
+        bill.grand_total,
+        bill.paid_amount,
+        insurance_alloc,
+        insurance_received,
+    )
+    settlement["historical_reduced_invoice"] = False
+    return settlement
+
+
+def refresh_cashless_bill_balances(db: Session, admission_id: int) -> None:
+    """Rewrite open balances from approved cover and receipts. Skip reduced history."""
+    for bill in _non_void_bills(db, admission_id):
+        if bill.status == "void":
+            continue
+        if _insurance_less_amount(bill) > 0.009:
+            continue
+        if (bill.payment_status or "") == "paid" and float(bill.balance_due or 0) <= 0.01:
+            settlement = _bill_settlement(db, bill)
+            if settlement["balance_due"] <= 0.01:
+                continue
+        settlement = _bill_settlement(db, bill)
+        bill.balance_due = settlement["balance_due"]
+        bill.payment_status = settlement["payment_status"]
 
 
 def _less_insurance_share_lines(
@@ -1086,10 +1186,10 @@ def _less_insurance_share_lines(
     cover: float,
     claim_paid: float,
 ) -> tuple[list[dict], float, float, float]:
-    """Cut an invoice down to the patient's share with negative lines.
+    """Legacy helper for invoices that already stored insurance as negative lines.
 
-    Returns (items, subtotal, gst_amount, grand_total); the lines add up to
-    the new subtotal.
+    New bills do not call this. Confirmed cover stays a payer allocation, so
+    the hospital grand total is not reduced.
     """
     grand = round(target_grand, 2)
     if gst_percent > 0:
@@ -1432,7 +1532,11 @@ def _follow_up_invoice_lines(
 
 
 def generate_bill(
-    db: Session, data: IpdGenerateBillRequest, generated_by: int
+    db: Session,
+    data: IpdGenerateBillRequest,
+    generated_by: int,
+    *,
+    allow_custom_price: bool = False,
 ) -> IpdBillOut:
     admission = h.get_admission(db, data.admission_id)
     if admission.status == "cancelled":
@@ -1455,31 +1559,42 @@ def generate_bill(
     else:
         preview_items = [dict(item) for item in detailed_items]
         subtotal = line_subtotal
-    for extra in data.extra_items or []:
-        amount = round(extra.qty * extra.unit_price, 2)
+    pricing = opd_settings_service.get_pricing(db)
+    extras_in = [
+        {
+            "description": extra.description,
+            "qty": extra.qty,
+            "unit_price": extra.unit_price,
+            "reason": extra.reason,
+        }
+        for extra in (data.extra_items or [])
+    ]
+    priced_extras = opd_settings_service.validate_extra_bill_items(
+        pricing,
+        extras_in,
+        strict=True,
+        allow_custom_price=allow_custom_price and bool(pricing.allow_manual_price_entry),
+    )
+    for extra in priced_extras:
+        amount = round(extra["qty"] * extra["unit_price"], 2)
         preview_items.append(
             {
-                "description": extra.description,
-                "qty": extra.qty,
-                "unit_price": float(extra.unit_price),
+                "description": extra["description"],
+                "qty": extra["qty"],
+                "unit_price": float(extra["unit_price"]),
                 "amount": amount,
-                "item_type": extra.item_type or "misc",
+                "item_type": "misc",
             }
         )
         subtotal = round(subtotal + amount, 2)
 
-    pricing = opd_settings_service.get_pricing(db)
-    gst_percent = (
-        float(data.gst_percent)
-        if data.gst_percent is not None
-        else float(getattr(pricing, "gst_percent", None) or 0)
-    )
+    # Hospital tax settings are authoritative. Client gst_percent is ignored.
+    gst_percent = float(getattr(pricing, "gst_percent", None) or 0)
     subtotal, gst_amount, grand = oh.bill_totals_from_subtotal(subtotal, gst_percent)
 
-    cover, claim_paid = _cashless_insurance_share(db, admission)
-    insurance_share = round(cover + claim_paid, 2)
+    # Insurance approval assigns who pays. It does not reduce the hospital total.
     already_billed = _already_billed_total(db, admission.id)
-    due_to_bill = round(max(grand - insurance_share - already_billed, 0), 2)
+    due_to_bill = round(max(grand - already_billed, 0), 2)
     if due_to_bill <= 0.01:
         raise HTTPException(
             status_code=400,
@@ -1505,10 +1620,6 @@ def generate_bill(
             _invoiced_zero_lab_counts(db, admission.id),
             _invoiced_zero_pharmacy_counts(db, admission.id),
         )
-    elif insurance_share > 0.01:
-        preview_items, subtotal, gst_amount, grand = _less_insurance_share_lines(
-            preview_items, subtotal, gst_percent, due_to_bill, cover, claim_paid
-        )
 
     amount_received = float(data.amount_received or 0)
     pay_later = bool(data.pay_later)
@@ -1526,10 +1637,31 @@ def generate_bill(
         mode = (data.payment_mode or None)
 
     paid = 0.0 if pay_later else min(amount_received, grand)
-    balance = round(max(grand - paid, 0), 2)
-    payment_status = "paid" if balance <= 0 and grand > 0 else ("partial" if paid > 0 else "pending")
-    if grand == 0:
-        payment_status = "paid"
+    from Services.ipd_insurance_split import allocate_approval, invoice_settlement
+
+    prior = _non_void_bills(db, admission.id)
+    cover, _claim_paid = _cashless_insurance_share(db, admission)
+    allocs = allocate_approval(
+        [float(b.grand_total or 0) for b in prior] + [grand],
+        cover,
+    )
+    claim = _cashless_claim(db, admission)
+    received_total = 0.0
+    if claim:
+        received_total = round(
+            sum(
+                float(p.get("amount") or 0)
+                for p in (claim.insurance_payments or [])
+                if isinstance(p, dict)
+            ),
+            2,
+        )
+    from Services.ipd_insurance_split import allocate_receipts
+
+    applied = allocate_receipts(allocs, received_total)
+    settlement = invoice_settlement(grand, paid, allocs[-1], applied[-1])
+    balance = settlement["balance_due"]
+    payment_status = settlement["payment_status"]
 
     bill = IpdBill(
         bill_number=h.next_ipd_bill_number(db),
@@ -1600,11 +1732,7 @@ def _sync_open_bill_to_live_charges(db: Session, bill: IpdBill) -> None:
         ),
         2,
     )
-    cover, claim_paid = _cashless_insurance_share(db, admission)
-    insurance_share = round(cover + claim_paid, 2)
-    target = round(
-        float(preview.grand_total or 0) - insurance_share - other_billed, 2
-    )
+    target = round(float(preview.grand_total or 0) - other_billed, 2)
     if target <= float(bill.grand_total or 0) + 0.01:
         return
 
@@ -1634,15 +1762,6 @@ def _sync_open_bill_to_live_charges(db: Session, bill: IpdBill) -> None:
             _invoiced_zero_lab_counts(db, admission.id),
             _invoiced_zero_pharmacy_counts(db, admission.id),
         )
-    elif insurance_share > 0.01:
-        lines, subtotal, gst_amount, _grand = _less_insurance_share_lines(
-            preview_items,
-            float(preview.subtotal or 0),
-            gst_percent,
-            target,
-            cover,
-            claim_paid,
-        )
     else:
         lines = preview_items
 
@@ -1658,15 +1777,16 @@ def _sync_open_bill_to_live_charges(db: Session, bill: IpdBill) -> None:
             )
         )
 
-    paid = round(float(bill.paid_amount or 0), 2)
     bill.subtotal = subtotal
     bill.gst_percent = gst_percent
     bill.gst_amount = gst_amount
     bill.grand_total = target
-    bill.balance_due = round(max(target - paid, 0), 2)
-    bill.payment_status = "partial" if paid > 0 else "pending"
     db.flush()
     db.expire(bill, ["items"])
+    settlement = _bill_settlement(db, bill)
+    bill.balance_due = settlement["balance_due"]
+    bill.payment_status = settlement["payment_status"]
+    db.flush()
 
 
 def _align_open_bills_with_charges(db: Session, bills: list) -> None:
@@ -1694,12 +1814,18 @@ def collect_payment(
     if bill.status == "void":
         raise HTTPException(status_code=400, detail="Cannot pay a void bill")
     _sync_open_bill_to_live_charges(db, bill)
-    if bill.balance_due <= 0:
+    settlement = _bill_settlement(db, bill)
+    if settlement["patient_outstanding"] <= 0.01:
+        if settlement["insurance_outstanding"] > 0.01:
+            raise HTTPException(
+                status_code=400,
+                detail="Patient share is settled. Record the insurance receipt on the claim",
+            )
         raise HTTPException(status_code=400, detail="Bill is already fully paid")
 
     amount = float(data.amount)
-    if amount > bill.balance_due + 0.01:
-        raise HTTPException(status_code=400, detail="Amount exceeds balance due")
+    if amount > settlement["patient_outstanding"] + 0.01:
+        raise HTTPException(status_code=400, detail="Amount exceeds the patient balance due")
 
     mode = (data.payment_mode or "cash").strip().lower()
     if mode == "online":
@@ -1744,8 +1870,9 @@ def collect_payment(
     bill.paid_amount = new_paid
     bill.payment_mode = mode
     bill.paid_at = h.now_ist()
-    bill.balance_due = round(max(bill.grand_total - new_paid, 0), 2)
-    bill.payment_status = "paid" if bill.balance_due <= 0 else "partial"
+    settlement = _bill_settlement(db, bill)
+    bill.balance_due = settlement["balance_due"]
+    bill.payment_status = settlement["payment_status"]
 
     db.commit()
     from Services.hospital_admin_email_service import dispatch_admin_emails
@@ -2096,10 +2223,9 @@ def _claim_payment_entries(db: Session, search: Optional[str]) -> list[dict]:
 
 
 def _insurance_coverage_entries(db: Session, search: Optional[str]) -> list[dict]:
-    """One row per cashless stay: the part of the bill insurance covers.
+    """One row per cashless stay with confirmed approved cover.
 
-    Coverage is not money received. Rows say whether it is an estimate
-    (still admitted) or final (discharged), and how much the insurer paid.
+    Coverage is not money received. Estimates are omitted.
     """
     from Services.ipd_insurance_split import coverage_status, insurance_split
 
@@ -2121,8 +2247,12 @@ def _insurance_coverage_entries(db: Session, search: Optional[str]) -> list[dict
         split = insurance_split(
             preview.grand_total,
             approved=claim.approved_amount,
-            estimate=claim.estimate_amount,
-            claimed=claim.claimed_amount,
+            claim_status=claim.claim_status,
+            insurance_received=sum(
+                float(p.get("amount") or 0)
+                for p in (claim.insurance_payments or [])
+                if isinstance(p, dict)
+            ),
         )
         share = split["insurance_share"]
         if share <= 0.009:
@@ -2158,7 +2288,7 @@ def _insurance_coverage_entries(db: Session, search: Optional[str]) -> list[dict
                 "patient_uid": patient.patient_uid,
                 "bill_total": split["bill_total"],
                 "coverage_source": split["coverage_source"],
-                "coverage_basis": "final" if discharged else "estimated",
+                "coverage_basis": "approved",
                 "coverage_status": coverage_status(share, received),
                 "insurer_received": received,
                 "insurer_pending": round(max(share - received, 0.0), 2),
@@ -2168,18 +2298,42 @@ def _insurance_coverage_entries(db: Session, search: Optional[str]) -> list[dict
 
 
 def discharge_patient(
-    db: Session, admission_id: int, data: IpdDischargeRequest, discharged_by: int
+    db: Session,
+    admission_id: int,
+    data: IpdDischargeRequest,
+    discharged_by: int,
+    *,
+    allow_force: bool = False,
 ) -> dict:
     admission = h.get_admission(db, admission_id)
     if admission.status != "admitted":
         raise HTTPException(status_code=400, detail="Admission is not active")
 
-    unpaid = _open_unpaid_bill(db, admission.id)
-    if unpaid and not data.force:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Settle bill {unpaid.bill_number} (balance {unpaid.balance_due}) before discharge",
-        )
+    if data.force:
+        if not allow_force:
+            raise HTTPException(
+                status_code=403,
+                detail="Forced discharge requires an administrator.",
+            )
+        if not (data.notes or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Forced discharge requires a reason in notes.",
+            )
+    if not data.force:
+        for bill in _non_void_bills(db, admission.id):
+            if (bill.payment_status or "") not in ("pending", "partial"):
+                continue
+            settlement = _bill_settlement(db, bill)
+            if settlement["patient_outstanding"] <= 0.01:
+                continue
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Settle the patient share of bill {bill.bill_number} "
+                    f"(balance {settlement['patient_outstanding']}) before discharge"
+                ),
+            )
 
     # Close the stay and free the bed. Do not create a pay-later invoice.
     if admission.bed_id:
@@ -2315,7 +2469,6 @@ _HISTORY_STATUSES = frozenset({
     "Under review",
 })
 _COUNTABLE_BILL_STATUSES = frozenset({"final"})
-_COVERING_CLAIM_STATUSES = frozenset({"approved", "settled"})
 
 
 def _dec(value) -> Decimal:
@@ -2381,7 +2534,9 @@ def summarize_admission_bills(
     approved = _dec(claim.approved_amount) if claim else Decimal("0.00")
     received = _insurance_received(claim) if claim else Decimal("0.00")
     covered = Decimal("0.00")
-    if claim and (claim.claim_status or "").lower() in _COVERING_CLAIM_STATUSES:
+    from Services.ipd_insurance_split import COVERING_CLAIM_STATUSES
+
+    if claim and (claim.claim_status or "").lower() in COVERING_CLAIM_STATUSES:
         covered = min(approved, total_bill)
 
     payable = total_bill - covered
@@ -2395,6 +2550,9 @@ def summarize_admission_bills(
         "outstanding": _dec_float(outstanding),
         "insurance_claimed": _dec_float(claimed),
         "insurance_received": _dec_float(received),
+        "insurance_outstanding": _dec_float(max(covered - received, Decimal("0.00"))),
+        "patient_outstanding": _dec_float(outstanding),
+        "total_collected": _dec_float(total_paid + received),
     }
 
 
@@ -2584,6 +2742,9 @@ def patient_billing_history(
         "outstanding": 0.0,
         "insurance_claimed": 0.0,
         "insurance_received": 0.0,
+        "insurance_outstanding": 0.0,
+        "patient_outstanding": 0.0,
+        "total_collected": 0.0,
     }
     payload = {
         "patient": {
@@ -2702,6 +2863,33 @@ def patient_billing_history(
                 "counts_toward_summary": False,
             }
         )
+        for index, row in enumerate(claim.insurance_payments or []):
+            if not isinstance(row, dict):
+                continue
+            paid = _dec(row.get("amount"))
+            if paid <= 0:
+                continue
+            payment_id = str(row.get("id") or index)
+            records.append(
+                {
+                    "id": f"insurance-payment:{claim.id}:{payment_id}",
+                    "record_type": "insurance",
+                    "occurred_at": row.get("paid_at"),
+                    "bill_id": None,
+                    "bill_number": None,
+                    "receipt_no": row.get("reference"),
+                    "description": f"Insurance receipt — {claim.insurer}",
+                    "category": "insurance_payment",
+                    "total_amount": None,
+                    "paid_amount": _dec_float(paid),
+                    "balance_amount": None,
+                    "payment_mode": row.get("mode"),
+                    "status": "Received",
+                    "reference": row.get("reference"),
+                    "admission_id": selected.id,
+                    "counts_toward_summary": False,
+                }
+            )
         payload["insurance"] = [
             {
                 "claim_id": claim.id,
@@ -2713,6 +2901,7 @@ def patient_billing_history(
                 "coverage_applied": _dec_float(covered),
                 "insurance_received": _dec_float(received),
                 "patient_contribution": _dec_float(contribution),
+                "patient_balance": _dec_float(contribution),
                 "insurance_receivable": _dec_float(receivable),
             }
         ]

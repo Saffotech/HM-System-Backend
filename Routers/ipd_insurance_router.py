@@ -126,7 +126,9 @@ def add_insurance_payment(
     _: bool = Depends(PermissionChecker("ipd:bill:pay")),
 ):
     claim = svc.get_claim_flexible(db, claim_id)
-    result = svc.add_payment(db, claim, payload, kind="insurance")
+    result = svc.add_payment(
+        db, claim, payload, kind="insurance", recorded_by=current_user.id
+    )
     ipd_audit.log_insurance_payment_add(
         db,
         actor=current_user,
@@ -149,7 +151,9 @@ def add_patient_payment(
     _: bool = Depends(PermissionChecker("ipd:bill:pay")),
 ):
     claim = svc.get_claim_flexible(db, claim_id)
-    result = svc.add_payment(db, claim, payload, kind="patient")
+    result = svc.add_payment(
+        db, claim, payload, kind="patient", recorded_by=current_user.id
+    )
     ipd_audit.log_insurance_payment_add(
         db,
         actor=current_user,

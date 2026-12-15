@@ -272,6 +272,8 @@ def dispense_prescription(
     prescription_id: int,
     data: DispenseRequest,
     pharmacist_id: int,
+    *,
+    allow_free_medicine: bool = False,
 ) -> dict:
     rx = (
         db.query(Prescription)
@@ -315,6 +317,19 @@ def dispense_prescription(
 
         qty = int(line.quantity_dispensed)
         amount = _money(line.amount)
+        if amount < 0:
+            raise HTTPException(status_code=400, detail="Dispense amount cannot be negative")
+        if amount == 0:
+            if not allow_free_medicine:
+                raise HTTPException(
+                    status_code=403,
+                    detail="A free or waived medicine charge requires an administrator.",
+                )
+            if not (data.remarks or "").strip() or len((data.remarks or "").strip()) < 3:
+                raise HTTPException(
+                    status_code=400,
+                    detail="A waived medicine charge requires a reason in remarks.",
+                )
         unit_price = _unit_price_from_amount(amount, qty)
 
         prescribed = _quantity_prescribed(item)

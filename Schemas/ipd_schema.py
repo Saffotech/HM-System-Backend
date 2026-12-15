@@ -125,6 +125,7 @@ class IpdBillItemIn(BaseModel):
     qty: int = Field(default=1, ge=1)
     unit_price: float = Field(ge=0)
     item_type: str = "misc"
+    reason: Optional[str] = None
 
 
 class IpdGenerateBillRequest(BaseModel):
@@ -144,7 +145,7 @@ class IpdCollectPaymentRequest(BaseModel):
 
 
 class IpdDischargeRequest(BaseModel):
-    force: bool = False  # allow discharge with unpaid balance only if true (admin override)
+    force: bool = False  # unpaid patient share; administrator only, and notes are required
     notes: Optional[str] = None
 
 
@@ -215,6 +216,7 @@ class IpdInsurancePaymentIn(BaseModel):
     reference: Optional[str] = None
     notes: Optional[str] = None
     mode: Optional[str] = None
+    idempotency_key: Optional[str] = Field(None, alias="idempotencyKey", max_length=80)
 
     model_config = {"populate_by_name": True}
 
@@ -296,6 +298,9 @@ class IpdBillingHistorySummaryOut(BaseModel):
     outstanding: float = 0
     insurance_claimed: float = 0
     insurance_received: float = 0
+    insurance_outstanding: float = 0
+    patient_outstanding: float = 0
+    total_collected: float = 0
 
 
 class IpdBillingHistoryRecordOut(BaseModel):
@@ -327,6 +332,7 @@ class IpdBillingHistoryInsuranceOut(BaseModel):
     coverage_applied: float
     insurance_received: float
     patient_contribution: float
+    patient_balance: Optional[float] = None
     insurance_receivable: float
 
 

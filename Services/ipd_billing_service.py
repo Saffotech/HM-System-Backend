@@ -448,21 +448,26 @@ def merge_daily_transactions(
     if not manual:
         return auto_txs
 
-    manual_room_dates = {
-        row["charge_date"]
-        for row in manual
-        if row.get("category") == "room"
-    }
-    auto_kept = [
-        row
-        for row in auto_txs
-        if not (
-            row.get("category") == "room"
-            and row.get("charge_date") in manual_room_dates
-        )
-    ]
+    def _echoes_auto(row: dict[str, Any]) -> bool:
+        for auto in auto_txs:
+            if str(auto.get("category") or "") != str(row.get("category") or ""):
+                continue
+            if str(auto.get("charge_date") or "")[:10] != str(row.get("charge_date") or "")[:10]:
+                continue
+            if abs(_money(auto.get("amount")) - _money(row.get("amount"))) > 0.01:
+                continue
+            auto_name = str(auto.get("particulars") or "").strip().lower()
+            manual_name = str(row.get("particulars") or "").strip().lower()
+            if auto_name and manual_name and auto_name == manual_name:
+                return True
+        return False
+
+    manual = [row for row in manual if not _echoes_auto(row)]
+
+    # Manual lines are extra charges. They do not replace automatic bed,
+    # visit, lab, or pharmacy rows for the same day.
     return sorted(
-        auto_kept + manual,
+        list(auto_txs) + manual,
         key=lambda r: (r.get("charge_date") or "", r.get("id") or ""),
     )
 
@@ -526,11 +531,12 @@ def rollup_charge_heads(
         manual = manual_sums.get(category, 0.0)
         auto = auto_sums.get(category, 0.0)
         stored_amount = _money(stored.get("amount")) if stored is not None else 0.0
-        # A typed daily line is that category's charge. It is not added
-        # again on top of a saved head. A saved head, including an explicit
-        # zero, replaces the automatic bed, visit, lab, or pharmacy total
-        # when no daily line was typed for that category.
-        if manual > 0.009:
+        protected = category in {"room", "doctor", "laboratory", "pharmacy"}
+        # Automatic room, doctor, lab, and pharmacy totals always come from
+        # the underlying transactions. A saved head cannot zero them.
+        if protected:
+            amount = round(manual + auto, 2)
+        elif manual > 0.009:
             extra_auto = 0.0 if stored is not None and abs(stored_amount) < 0.009 else auto
             amount = round(manual + extra_auto, 2)
         elif stored is not None:
@@ -726,6 +732,88 @@ def get_billing_bundle(db: Session, admission_id: int) -> dict[str, Any]:
         "charge_heads": charge_heads,
         "chargeHeads": charge_heads,
         "preview": preview,
+        "financials": _bundle_financials(db, admission, claim_row, charge_heads, preview),
+    }
+
+
+def _bundle_financials(
+    db: Session,
+    admission: IpdAdmission,
+    claim_row: Optional[IpdInsuranceClaim],
+    charge_heads: list[dict[str, Any]],
+    preview: Optional[dict[str, Any]],
+) -> dict[str, Any]:
+    """Admission-level figures for the billing screen. None means unknown, not zero."""
+    from Services.ipd_insurance_split import insurance_split
+
+    gross = 0.0
+    discount = 0.0
+    for head in charge_heads or []:
+        amount = _money(head.get("amount"))
+        if head.get("charge_category") == "discount" or head.get("id") == "discount":
+            discount += amount
+        else:
+            gross += amount
+    net = round(max(0.0, gross - discount), 2)
+    gst_percent = None
+    gst_amount = None
+    grand_total = None
+    if isinstance(preview, dict) and preview.get("grand_total") is not None:
+        gst_percent = preview.get("gst_percent")
+        if net > 0 and gst_percent is not None:
+            gst_amount = round(net * float(gst_percent) / 100.0, 2)
+            grand_total = round(net + gst_amount, 2)
+        else:
+            gst_amount = preview.get("gst_amount")
+            grand_total = preview.get("grand_total")
+
+    bill_total = grand_total if grand_total is not None else net
+    if claim_row is None or getattr(claim_row, "claim_type", None) != "cashless":
+        return {
+            "scope": "admission_preview",
+            "gross_bill": round(gross, 2),
+            "discount_amount": round(discount, 2),
+            "net_bill": net,
+            "gst_percent": gst_percent,
+            "gst_amount": gst_amount,
+            "grand_total": grand_total,
+            "insurance_share": 0.0 if claim_row is None else None,
+            "insurance_received": None,
+            "insurance_outstanding": None,
+            "patient_share": bill_total,
+            "patient_balance": None,
+            "hospital_outstanding": None,
+        }
+
+    ins_paid = sum(
+        float(p.get("amount") or 0)
+        for p in (claim_row.insurance_payments or [])
+        if isinstance(p, dict)
+    )
+    patient_paid = sum(
+        float(p.get("amount") or 0)
+        for p in (getattr(claim_row, "patient_payments", None) or [])
+        if isinstance(p, dict)
+    )
+    split = insurance_split(
+        bill_total,
+        approved=claim_row.approved_amount,
+        claim_status=claim_row.claim_status,
+        patient_paid=patient_paid,
+        insurance_received=ins_paid,
+    )
+    return {
+        "scope": "admission_preview",
+        "gross_bill": round(gross, 2),
+        "discount_amount": round(discount, 2),
+        "net_bill": net,
+        "gst_percent": gst_percent,
+        "gst_amount": gst_amount,
+        "grand_total": grand_total,
+        "claimed_amount": float(claim_row.claimed_amount or 0),
+        "estimate_amount": claim_row.estimate_amount,
+        "approved_amount": float(claim_row.approved_amount or 0),
+        **split,
     }
 
 
@@ -735,6 +823,7 @@ def update_daily_billing(
     payload: dict[str, Any],
     *,
     updated_by: Optional[int] = None,
+    allow_adjustments: bool = False,
 ) -> dict[str, Any]:
     admission = h.get_admission(db, admission_id)
     if (admission.status or "") != "admitted":
@@ -758,6 +847,18 @@ def update_daily_billing(
         for row in raw_daily
         if isinstance(row, dict) and _is_manual_row(row)
     ]
+    if not allow_adjustments:
+        billing_existing = _get_or_create_billing(db, admission.id)
+        known = {
+            (str(row.get("id")), _money(row.get("amount")))
+            for row in (billing_existing.daily_charges or [])
+            if isinstance(row, dict)
+        }
+        manual_only = [
+            row
+            for row in manual_only
+            if (str(row.get("id")), _money(row.get("amount"))) in known
+        ]
     # Store UI-friendly daily shape
     stored = transactions_to_daily_charges(manual_only)
 
@@ -768,10 +869,46 @@ def update_daily_billing(
 
     if payload.get("charges") is not None or payload.get("charge_heads") is not None:
         heads_in = payload.get("charges") or payload.get("charge_heads") or []
+        _reject_unauthorized_head_changes(
+            billing.charge_heads, heads_in, allow_adjustments=allow_adjustments
+        )
         billing.charge_heads = _normalize_charge_heads(heads_in)
 
     db.commit()
     return get_billing_bundle(db, admission.id)
+
+
+_ADJUSTABLE_HEADS = {"procedure", "misc", "discount"}
+
+
+def _reject_unauthorized_head_changes(
+    existing: list[Any],
+    incoming: list[Any],
+    *,
+    allow_adjustments: bool,
+) -> None:
+    """Procedure, miscellaneous, and discount amounts need an administrator when they change."""
+    if allow_adjustments:
+        return
+    previous = {}
+    for row in existing or []:
+        if isinstance(row, dict) and row.get("id"):
+            previous[str(row["id"])] = _money(row.get("amount"))
+    for row in incoming:
+        if not isinstance(row, dict):
+            continue
+        hid = str(row.get("id") or "")
+        category = str(row.get("charge_category") or "")
+        if hid not in _ADJUSTABLE_HEADS and category not in {"procedure", "miscellaneous", "discount", "custom"}:
+            continue
+        if hid in {"room", "doctor", "lab", "pharmacy"}:
+            continue
+        amount = _money(row.get("amount"))
+        if abs(amount - previous.get(hid, 0.0)) > 0.009:
+            raise HTTPException(
+                status_code=403,
+                detail="Changing a custom charge or discount requires an administrator.",
+            )
 
 
 def update_final_billing(
@@ -780,6 +917,7 @@ def update_final_billing(
     payload: dict[str, Any],
     *,
     updated_by: Optional[int] = None,
+    allow_adjustments: bool = False,
 ) -> dict[str, Any]:
     admission = h.get_admission(db, admission_id)
     if (admission.status or "") != "admitted":
@@ -798,6 +936,9 @@ def update_final_billing(
         raise HTTPException(status_code=400, detail="charges must be a list")
 
     billing = _get_or_create_billing(db, admission.id)
+    _reject_unauthorized_head_changes(
+        billing.charge_heads, heads_in, allow_adjustments=allow_adjustments
+    )
     billing.charge_heads = _normalize_charge_heads(heads_in)
     billing.updated_by = updated_by
     billing.updated_at = _now()

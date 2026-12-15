@@ -279,6 +279,7 @@ def bill_preview(db: Session, user: User, appointment_id: int) -> dict:
         doctor_id=appointment.doctor_id,
         department_id=appointment.department_id,
         registration_fee=_registration_fee_for(db, patient, pricing),
+        allow_registration_waiver=True,
     )
     subtotal = registration_fee + consultation_fee
     gst_amount = round(subtotal * gst_percent / 100, 2)
@@ -315,6 +316,7 @@ def create_bill(db: Session, user: User, appointment_id: int):
         billing,
         user.id,
         pay_later=True,
+        allow_registration_waiver=registration_fee == 0,
     )
     visit.appointment_id = appointment.id
     if appointment.scheduled_at is not None:

@@ -203,7 +203,11 @@ def add_visit(
     _: bool = Depends(PermissionChecker("ipd:visits:create")),
 ):
     result = ipd_service.add_doctor_visit(
-        db, admission_id, data, recorded_by=current_user.id
+        db,
+        admission_id,
+        data,
+        recorded_by=current_user.id,
+        allow_manual_charge=opd_settings_service._is_admin(current_user),
     )
     ipd_audit.log_visit_create(
         db,
@@ -226,7 +230,11 @@ def discharge(
     _: bool = Depends(PermissionChecker("ipd:admission:discharge")),
 ):
     result = ipd_service.discharge_patient(
-        db, admission_id, data, discharged_by=current_user.id
+        db,
+        admission_id,
+        data,
+        discharged_by=current_user.id,
+        allow_force=opd_settings_service._is_admin(current_user),
     )
     ipd_audit.log_admission_discharge(
         db,
@@ -387,7 +395,11 @@ def update_admission_daily_billing(
     _: bool = Depends(PermissionChecker("ipd:bill:generate")),
 ):
     result = ipd_billing_service.update_daily_billing(
-        db, admission_id, payload, updated_by=current_user.id
+        db,
+        admission_id,
+        payload,
+        updated_by=current_user.id,
+        allow_adjustments=opd_settings_service._is_admin(current_user),
     )
     ipd_audit.log_billing_daily_update(
         db,
@@ -420,7 +432,11 @@ def update_admission_final_billing(
     _: bool = Depends(PermissionChecker("ipd:bill:generate")),
 ):
     result = ipd_billing_service.update_final_billing(
-        db, admission_id, payload, updated_by=current_user.id
+        db,
+        admission_id,
+        payload,
+        updated_by=current_user.id,
+        allow_adjustments=opd_settings_service._is_admin(current_user),
     )
     ipd_audit.log_billing_final_update(
         db,
@@ -451,7 +467,12 @@ def generate_bill(
     current_user: User = Depends(get_current_user),
     _: bool = Depends(PermissionChecker("ipd:bill:generate")),
 ):
-    result = ipd_service.generate_bill(db, data, generated_by=current_user.id)
+    result = ipd_service.generate_bill(
+        db,
+        data,
+        generated_by=current_user.id,
+        allow_custom_price=opd_settings_service._is_admin(current_user),
+    )
     ipd_audit.log_bill_generate(
         db,
         actor=current_user,

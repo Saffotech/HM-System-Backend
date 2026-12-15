@@ -77,8 +77,28 @@ def test_multiple_invoices_sum_bill_headers_not_line_items():
     assert summary["outstanding"] == 2000
 
 
+class _IdentityBag:
+    """Stand-in for a SQLAlchemy identity set. ORM rows are hashable; fixtures are not."""
+
+    def __init__(self):
+        self._items = []
+
+    def add(self, item):
+        if item not in self._items:
+            self._items.append(item)
+
+    def __bool__(self):
+        return bool(self._items)
+
+
 def _session():
-    db = SimpleNamespace(new=set(), dirty=set(), deleted=set(), committed=False, refreshed=[])
+    db = SimpleNamespace(
+        new=_IdentityBag(),
+        dirty=_IdentityBag(),
+        deleted=_IdentityBag(),
+        committed=False,
+        refreshed=[],
+    )
     db.commit = lambda: setattr(db, "committed", True)
     db.refresh = lambda bill: db.refreshed.append(bill.id)
     return db

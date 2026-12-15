@@ -110,6 +110,7 @@ class ExtraBillItem(BaseModel):
     description: str
     qty: int = Field(1, ge=1)
     unit_price: float = Field(..., ge=0)
+    reason: Optional[str] = None
 
 
 class GenerateBillRequest(BaseModel):
@@ -126,6 +127,14 @@ class GenerateBillRequest(BaseModel):
     payment_mode: str = "cash"
     amount_received: Optional[float] = None
     transaction_reference: Optional[str] = None
+    include_consultation: Optional[bool] = Field(
+        None,
+        description=(
+            "When false, drop the consultation line. Requires an administrator. "
+            "Omitted or true bills the configured doctor fee. "
+            "amount_received never decides whether consultation is billed."
+        ),
+    )
     appointment_id: Optional[int] = Field(
         None, description="Link bill to this appointment when provided"
     )

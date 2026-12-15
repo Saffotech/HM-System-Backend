@@ -19,7 +19,9 @@ from Schemas.ipd_schema import (
 from Services import ipd_helpers as h
 from Services import opd_settings_service
 from Services.doctor_helpers import format_patient_age_label, patient_age
-from Services.ipd_insurance_split import insurance_split
+from sqlalchemy.orm.attributes import flag_modified
+
+from Services.ipd_insurance_split import duplicate_insurance_payment, insurance_split
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -176,7 +178,7 @@ def serialize_claim(
     )
     approved = float(claim.approved_amount or 0)
     claimed = float(claim.claimed_amount or 0)
-    patient_responsibility = max(claimed - approved, 0) if approved else None
+    patient_responsibility = None
 
     split = None
     if claim.claim_type == "cashless":
@@ -188,10 +190,12 @@ def serialize_claim(
         split = insurance_split(
             net_bill,
             approved=approved,
-            estimate=claim.estimate_amount,
-            claimed=claimed,
+            claim_status=claim.claim_status,
             patient_paid=patient_paid + paid_on_bills,
+            insurance_received=ins_paid,
         )
+        if not split["responsibility_provisional"]:
+            patient_responsibility = split["patient_share"]
 
     return {
         "id": claim.id,
@@ -257,6 +261,26 @@ def serialize_claim(
         "patientPaidTotal": split["patient_paid"] if split else None,
         "patient_balance": split["patient_balance"] if split else None,
         "patientBalance": split["patient_balance"] if split else None,
+        "insurance_outstanding": split["insurance_outstanding"] if split else None,
+        "insuranceOutstanding": split["insurance_outstanding"] if split else None,
+        "hospital_outstanding": split["hospital_outstanding"] if split else None,
+        "hospitalOutstanding": split["hospital_outstanding"] if split else None,
+        "responsibility_provisional": (
+            split["responsibility_provisional"] if split else None
+        ),
+        "settlement_status": (
+            "awaiting_approval"
+            if split and split["responsibility_provisional"]
+            else (
+                "fully_settled"
+                if split and split["insurance_outstanding"] <= 0.009 and split["insurance_share"] > 0
+                else (
+                    "partially_settled"
+                    if split and split["insurance_received"] > 0.009
+                    else "unpaid" if split and split["insurance_share"] > 0 else "not_applicable"
+                )
+            )
+        ),
         "charges": [],
         "daily_charges": [],
         "dailyCharges": [],
@@ -558,11 +582,27 @@ def list_insurance_bills(
     return {"items": items, "total": total, "page": page, "limit": limit}
 
 
+_CLAIM_TRANSITIONS = {
+    "pending": {"under_review", "approved", "partially_approved", "rejected", "pending"},
+    "under_review": {"approved", "partially_approved", "rejected", "pending", "under_review"},
+    "approved": {"partially_approved", "settled", "approved"},
+    "partially_approved": {"approved", "settled", "partially_approved"},
+    "rejected": {"pending", "under_review", "rejected"},
+    "settled": {"settled"},
+}
+
+
 def update_claim(
     db: Session,
     claim: IpdInsuranceClaim,
     payload: IpdInsuranceClaimUpdate,
 ) -> IpdInsuranceClaim:
+    claim = (
+        db.query(IpdInsuranceClaim)
+        .filter(IpdInsuranceClaim.id == claim.id)
+        .with_for_update()
+        .one()
+    )
     admission = claim.admission or h.get_admission(db, claim.admission_id)
     if (admission.status or "") != "admitted":
         raise HTTPException(
@@ -570,6 +610,16 @@ def update_claim(
             detail="Cannot edit billing for a closed admission",
         )
     data = payload.model_dump(exclude_unset=True, by_alias=False)
+    if data.get("claim_status"):
+        current = (claim.claim_status or "pending").strip().lower()
+        nxt = str(data["claim_status"]).strip().lower()
+        allowed = _CLAIM_TRANSITIONS.get(current, {current})
+        if nxt not in allowed:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot change claim status from {current} to {nxt}.",
+            )
+        data["claim_status"] = nxt
     if "claimed" in data and "claimed_amount" not in data:
         data["claimed_amount"] = data.pop("claimed")
     else:
@@ -594,6 +644,35 @@ def update_claim(
             if isinstance(value, str):
                 value = value.strip()
             setattr(claim, dest, value)
+
+    received = round(
+        sum(
+            float(p.get("amount") or 0)
+            for p in (claim.insurance_payments or [])
+            if isinstance(p, dict)
+        ),
+        2,
+    )
+    approved_now = round(float(claim.approved_amount or 0), 2)
+    policy_cap = claim.claimed_amount
+    if policy_cap is not None and float(policy_cap) > 0 and approved_now > float(policy_cap) + 0.009:
+        raise HTTPException(
+            status_code=400,
+            detail="Approved amount cannot exceed the policy coverage amount.",
+        )
+    if claim.available_si is not None and approved_now > float(claim.available_si) + 0.009:
+        raise HTTPException(
+            status_code=400,
+            detail="Approved amount cannot exceed the available sum insured.",
+        )
+    if received > approved_now + 0.009:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Approved amount cannot be reduced below insurance already received "
+                f"({received:.2f}). Record an adjustment instead of deleting payments."
+            ),
+        )
 
     claim.updated_at = _now()
 
@@ -652,26 +731,83 @@ def add_payment(
     payload: IpdInsurancePaymentIn,
     *,
     kind: str,
+    recorded_by: Optional[int] = None,
 ) -> dict:
+    if kind not in {"insurance", "patient"}:
+        raise HTTPException(status_code=400, detail="Unknown payment kind")
+    amount = round(float(payload.amount), 2)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Enter a payment amount greater than zero")
     if kind == "patient" and (payload.mode or "").strip():
         opd_settings_service.validate_payment_mode(db, payment_mode=payload.mode)
+
+    locked = (
+        db.query(IpdInsuranceClaim)
+        .filter(IpdInsuranceClaim.id == claim.id)
+        .with_for_update()
+        .one()
+    )
+    paid_at = payload.paid_at or _iso(_now())
     entry = {
         "id": f"{kind}-{int(_now().timestamp() * 1000)}",
-        "amount": float(payload.amount),
-        "paid_at": payload.paid_at or _iso(_now()),
+        "amount": amount,
+        "paid_at": paid_at,
         "reference": payload.reference,
         "notes": payload.notes,
         "mode": payload.mode,
+        "idempotency_key": (payload.idempotency_key or "").strip() or None,
+        "recorded_by": recorded_by,
     }
     if kind == "insurance":
-        payments = list(claim.insurance_payments or [])
+        if (locked.claim_status or "").strip().lower() not in {
+            "approved",
+            "partially_approved",
+            "settled",
+        }:
+            raise HTTPException(
+                status_code=400,
+                detail="Insurance payments require an approved claim",
+            )
+        from Services.ipd_service import refresh_cashless_bill_balances
+
+        net_bill = _live_charge_subtotal(db, locked.admission_id)
+        received = sum(
+            float(p.get("amount") or 0)
+            for p in (locked.insurance_payments or [])
+            if isinstance(p, dict)
+        )
+        split = insurance_split(
+            net_bill,
+            approved=locked.approved_amount,
+            claim_status=locked.claim_status,
+            insurance_received=received,
+        )
+        if split["insurance_share"] <= 0.009:
+            raise HTTPException(
+                status_code=400,
+                detail="There is no approved insurance amount to collect against",
+            )
+        remaining = split["insurance_outstanding"]
+        if amount > remaining + 0.009:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Payment exceeds the remaining approved balance of {remaining:.2f}",
+            )
+        payments = list(locked.insurance_payments or [])
+        if duplicate_insurance_payment(payments, entry):
+            raise HTTPException(status_code=409, detail="This insurance payment was already recorded")
         payments.append(entry)
-        claim.insurance_payments = payments
+        locked.insurance_payments = payments
+        flag_modified(locked, "insurance_payments")
+        refresh_cashless_bill_balances(db, locked.admission_id)
     else:
-        payments = list(claim.patient_payments or [])
+        payments = list(locked.patient_payments or [])
+        if duplicate_insurance_payment(payments, entry):
+            raise HTTPException(status_code=409, detail="This patient payment was already recorded")
         payments.append(entry)
-        claim.patient_payments = payments
-    claim.updated_at = _now()
+        locked.patient_payments = payments
+        flag_modified(locked, "patient_payments")
+    locked.updated_at = _now()
     db.commit()
-    db.refresh(claim)
-    return serialize_claim(db, get_claim_by_id(db, claim.id))
+    db.refresh(locked)
+    return serialize_claim(db, get_claim_by_id(db, locked.id))
