@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from Models.user import User
+from Schemas.error_schema import DuplicateHospitalErrorResponse
 from Schemas.lead_schema import (
     LeadAgree,
     LeadClose,
@@ -32,7 +33,12 @@ from dependencies import PermissionChecker, get_current_user
 router = APIRouter(prefix="/crm/leads", tags=["CRM Leads"])
 
 
-@router.post("", response_model=LeadDetail, status_code=201)
+@router.post(
+    "",
+    response_model=LeadDetail,
+    status_code=201,
+    responses={409: {"model": DuplicateHospitalErrorResponse}},
+)
 def add_lead(
     data: LeadCreate,
     db: Session = Depends(get_db),

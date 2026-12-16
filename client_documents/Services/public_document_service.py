@@ -15,6 +15,19 @@ from config import settings
 
 
 _UPLOAD_HITS: dict[str, list[float]] = {}
+_SAFE_FILE_MESSAGES = {
+    "The file is empty.",
+    "The file is too large.",
+    "This file type is not allowed.",
+    "The file content does not match its extension.",
+}
+
+
+def _safe_file_message(exc: FileValidationError) -> str:
+    text = str(exc)
+    if text in _SAFE_FILE_MESSAGES:
+        return text
+    return "The file could not be accepted."
 
 
 def _limit_uploads(token_hash: str) -> None:
@@ -53,7 +66,7 @@ async def stage_upload(db: Session, token_hash: str, item_id: int, file: UploadF
     try:
         suffix, mime = validate_bytes(content, file.filename or "", allowed, limit)
     except FileValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise HTTPException(status_code=422, detail=_safe_file_message(exc)) from exc
     path = save_private(request.case_id, suffix, content)
     existing = (
         db.query(TemporaryDocumentUpload)
