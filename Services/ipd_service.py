@@ -2500,10 +2500,11 @@ def _claim_history_status(claim_status: Optional[str]) -> str:
     key = (claim_status or "pending").strip().lower()
     return {
         "pending": "Pending",
-        "under_review": "Under review",
+        "under_review": "Pending",
         "approved": "Approved",
+        "partially_approved": "Approved",
         "rejected": "Rejected",
-        "settled": "Settled",
+        "settled": "Approved",
     }.get(key, key.replace("_", " ").title())
 
 

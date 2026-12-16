@@ -887,7 +887,11 @@ def _reject_unauthorized_head_changes(
     *,
     allow_adjustments: bool,
 ) -> None:
-    """Procedure, miscellaneous, and discount amounts need an administrator when they change."""
+    """Procedure, miscellaneous, and discount amounts need an administrator when they change.
+
+    Extra charge heads (category ``custom``) are part of normal billing and may be
+    added by anyone who can already save a bill.
+    """
     if allow_adjustments:
         return
     previous = {}
@@ -899,7 +903,9 @@ def _reject_unauthorized_head_changes(
             continue
         hid = str(row.get("id") or "")
         category = str(row.get("charge_category") or "")
-        if hid not in _ADJUSTABLE_HEADS and category not in {"procedure", "miscellaneous", "discount", "custom"}:
+        if category == "custom" or hid.startswith("custom-"):
+            continue
+        if hid not in _ADJUSTABLE_HEADS and category not in {"procedure", "miscellaneous", "discount"}:
             continue
         if hid in {"room", "doctor", "lab", "pharmacy"}:
             continue
@@ -907,7 +913,7 @@ def _reject_unauthorized_head_changes(
         if abs(amount - previous.get(hid, 0.0)) > 0.009:
             raise HTTPException(
                 status_code=403,
-                detail="Changing a custom charge or discount requires an administrator.",
+                detail="Changing a procedure, miscellaneous charge, or discount requires an administrator.",
             )
 
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-COVERING_CLAIM_STATUSES = frozenset({"approved", "settled", "partially_approved"})
+COVERING_CLAIM_STATUSES = frozenset({"approved"})
 
 
 def _money(value) -> float:
@@ -29,9 +29,8 @@ def coverage_limit(
 ) -> tuple[float, Optional[str]]:
     """Confirmed cover. `estimate` and `claimed` are ignored.
 
-    Cover applies only when claim_status is approved, partially approved, or
-    settled. Missing or other statuses, including pending and rejected, cover
-    nothing even if an amount was stored.
+    Cover applies only when claim_status is approved and the approved amount
+    is greater than zero. Pending and rejected claims cover nothing.
     """
     del estimate, claimed
     status = (claim_status or "").strip().lower()

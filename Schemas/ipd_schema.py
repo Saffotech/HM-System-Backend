@@ -206,6 +206,8 @@ class IpdInsuranceClaimUpdate(BaseModel):
     claim_status: Optional[str] = Field(None, alias="claimStatus")
     approved_amount: Optional[float] = Field(None, ge=0, alias="approvedAmount")
     available_si: Optional[float] = Field(None, ge=0, alias="availableSi")
+    rejection_reason: Optional[str] = Field(None, alias="rejectionReason")
+    reopen_claim: Optional[bool] = Field(None, alias="reopenClaim")
 
     model_config = {"populate_by_name": True}
 

@@ -166,8 +166,9 @@ class IpdInsuranceClaim(TenantScoped):
 
     # Active | Exhausted | Expired | Cancelled
     policy_status = Column(String, nullable=False, default="Active")
-    # pending | under_review | approved | rejected | settled
+    # pending | approved | rejected
     claim_status = Column(String, nullable=False, default="pending", index=True)
+    rejection_reason = Column(Text, nullable=True)
 
     insurance_payments = Column(JSONB, nullable=False, server_default="[]")
     patient_payments = Column(JSONB, nullable=False, server_default="[]")

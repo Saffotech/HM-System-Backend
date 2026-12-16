@@ -241,6 +241,8 @@ def serialize_claim(
         "policy_status": claim.policy_status,
         "policyStatus": claim.policy_status,
         "claim_status": claim.claim_status,
+        "rejection_reason": claim.rejection_reason,
+        "rejectionReason": claim.rejection_reason,
         "status_label": _status_label(claim),
         "claim_label": _status_label(claim),
         "net_bill": net_bill,
@@ -582,14 +584,104 @@ def list_insurance_bills(
     return {"items": items, "total": total, "page": page, "limit": limit}
 
 
-_CLAIM_TRANSITIONS = {
-    "pending": {"under_review", "approved", "partially_approved", "rejected", "pending"},
-    "under_review": {"approved", "partially_approved", "rejected", "pending", "under_review"},
-    "approved": {"partially_approved", "settled", "approved"},
-    "partially_approved": {"approved", "settled", "partially_approved"},
-    "rejected": {"pending", "under_review", "rejected"},
-    "settled": {"settled"},
+_RETIRED_CLAIM_STATUSES = {
+    "under_review",
+    "partially_approved",
+    "settled",
+    "submitted",
+    "closed",
 }
+
+
+def resolve_claim_status_update(
+    *,
+    current_status: str,
+    approved_amount: float,
+    insurance_received: float,
+    reopen: bool = False,
+    reject: bool = False,
+    rejection_reason: Optional[str] = None,
+    approved_amount_sent: bool = False,
+) -> dict:
+    """Server-side claim status. The client does not choose approved vs pending."""
+    current = (current_status or "pending").strip().lower()
+    if current == "under_review":
+        current = "pending"
+    approved = round(float(approved_amount or 0), 2)
+    if current in {"partially_approved", "settled"} and approved > 0:
+        current = "approved"
+    received = round(float(insurance_received or 0), 2)
+    reason = (rejection_reason or "").strip()
+
+    if reopen and reject:
+        raise HTTPException(
+            status_code=400,
+            detail="Choose either reopen or reject, not both.",
+        )
+    if reopen:
+        if current != "rejected":
+            raise HTTPException(
+                status_code=400,
+                detail="Only a rejected claim can be reopened.",
+            )
+        current = "pending"
+    if reject:
+        if current == "approved":
+            raise HTTPException(
+                status_code=400,
+                detail="An approved claim cannot be rejected directly.",
+            )
+        if current not in {"pending", "rejected"}:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot reject a claim from status {current}.",
+            )
+        if not reason:
+            raise HTTPException(
+                status_code=400,
+                detail="A rejection reason is required.",
+            )
+        return {
+            "claim_status": "rejected",
+            "approved_amount": 0.0,
+            "rejection_reason": reason,
+        }
+    if approved + 0.009 < received:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Approved amount cannot be reduced below insurance already received "
+                f"({received:.2f}). Record an adjustment instead of deleting payments."
+            ),
+        )
+    if current == "rejected":
+        if approved_amount_sent and approved > 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Reopen the rejected claim before entering an approved amount.",
+            )
+        return {
+            "claim_status": "rejected",
+            "approved_amount": 0.0,
+            "rejection_reason": reason or None,
+        }
+    if approved > 0 and current in {"pending", "approved"}:
+        return {
+            "claim_status": "approved",
+            "approved_amount": approved,
+            "rejection_reason": None,
+        }
+    if approved <= 0 and current == "approved" and received <= 0.009:
+        return {
+            "claim_status": "pending",
+            "approved_amount": 0.0,
+            "rejection_reason": None,
+        }
+    return {
+        "claim_status": current if current in {"pending", "approved", "rejected"} else "pending",
+        "approved_amount": approved,
+        "rejection_reason": None,
+    }
 
 
 def update_claim(
@@ -610,16 +702,17 @@ def update_claim(
             detail="Cannot edit billing for a closed admission",
         )
     data = payload.model_dump(exclude_unset=True, by_alias=False)
-    if data.get("claim_status"):
-        current = (claim.claim_status or "pending").strip().lower()
-        nxt = str(data["claim_status"]).strip().lower()
-        allowed = _CLAIM_TRANSITIONS.get(current, {current})
-        if nxt not in allowed:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Cannot change claim status from {current} to {nxt}.",
-            )
-        data["claim_status"] = nxt
+    requested_status = str(data.pop("claim_status", "") or "").strip().lower()
+    reopen = bool(data.pop("reopen_claim", False))
+    rejection_reason = data.pop("rejection_reason", None)
+    if requested_status in _RETIRED_CLAIM_STATUSES:
+        requested_status = ""
+    elif requested_status and requested_status not in {"pending", "approved", "rejected"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Claim status must be pending, approved, or rejected.",
+        )
+    reject = requested_status == "rejected"
     if "claimed" in data and "claimed_amount" not in data:
         data["claimed_amount"] = data.pop("claimed")
     else:
@@ -634,7 +727,6 @@ def update_claim(
         "claimed_amount": "claimed_amount",
         "estimate_amount": "estimate_amount",
         "policy_status": "policy_status",
-        "claim_status": "claim_status",
         "approved_amount": "approved_amount",
         "available_si": "available_si",
     }
@@ -665,13 +757,33 @@ def update_claim(
             status_code=400,
             detail="Approved amount cannot exceed the available sum insured.",
         )
-    if received > approved_now + 0.009:
+    if received > approved_now + 0.009 and not reject:
         raise HTTPException(
             status_code=400,
             detail=(
                 "Approved amount cannot be reduced below insurance already received "
                 f"({received:.2f}). Record an adjustment instead of deleting payments."
             ),
+        )
+
+    resolved = resolve_claim_status_update(
+        current_status=claim.claim_status,
+        approved_amount=0.0 if reject else approved_now,
+        insurance_received=received,
+        reopen=reopen,
+        reject=reject,
+        rejection_reason=rejection_reason,
+        approved_amount_sent="approved_amount" in data or reject,
+    )
+    claim.claim_status = resolved["claim_status"]
+    claim.approved_amount = resolved["approved_amount"]
+    if resolved["claim_status"] == "rejected":
+        claim.rejection_reason = resolved["rejection_reason"]
+    elif reopen:
+        claim.rejection_reason = (
+            f"Reopened. Previous reason: {claim.rejection_reason}"
+            if claim.rejection_reason
+            else claim.rejection_reason
         )
 
     claim.updated_at = _now()
@@ -759,11 +871,7 @@ def add_payment(
         "recorded_by": recorded_by,
     }
     if kind == "insurance":
-        if (locked.claim_status or "").strip().lower() not in {
-            "approved",
-            "partially_approved",
-            "settled",
-        }:
+        if (locked.claim_status or "").strip().lower() != "approved":
             raise HTTPException(
                 status_code=400,
                 detail="Insurance payments require an approved claim",
