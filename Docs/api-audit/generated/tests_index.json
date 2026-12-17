@@ -1,0 +1,114 @@
+{
+  "test_care_status.py": [
+    "test_care_status_priority"
+  ],
+  "test_change_password.py": [
+    "test_new_password_equal_to_email_is_422",
+    "test_wrong_current_password_stays_401"
+  ],
+  "test_error_handling.py": [
+    "test_manual_http_errors_keep_status_and_message",
+    "test_auth_headers_are_kept_and_stale_body_headers_are_not",
+    "test_retry_after_is_preserved",
+    "test_missing_token",
+    "test_invalid_and_expired_tokens",
+    "test_middleware_module_denial_shape",
+    "test_framework_404_and_405",
+    "test_single_and_multiple_validation_errors",
+    "test_nested_fields_email_and_malformed_json",
+    "test_sensitive_validation_values_are_not_returned",
+    "test_unknown_detail_type_does_not_crash",
+    "test_unexpected_exception_is_generic",
+    "test_explicit_500_hides_sql",
+    "test_response_validation_stays_a_server_error",
+    "test_cors_header_on_error",
+    "test_duplicate_hospital_meta_matches",
+    "test_bodyless_status_stays_empty",
+    "test_success_and_partial_success_are_not_rewritten",
+    "test_openapi_documents_error_schema",
+    "test_create_lead_preserves_duplicate_matches",
+    "test_authorization_message_is_preserved",
+    "test_live_app_health_uploads_and_openapi",
+    "test_explicit_500_without_sql_keywords_is_generic",
+    "test_unreviewed_503_is_generic_and_reviewed_503_is_kept",
+    "test_server_error_metadata_is_dropped",
+    "test_unauthorized_4xx_metadata_is_dropped",
+    "test_duplicate_hospital_metadata_is_allowlisted",
+    "test_short_custom_validation_values_are_not_echoed",
+    "test_dictionary_keys_are_not_field_paths_and_schema_paths_remain",
+    "test_uncaught_error_has_cors_for_allowed_origin_only",
+    "test_application_still_registers_routes_and_openapi"
+  ],
+  "test_financial_authority.py": [
+    "test_partial_payment_does_not_remove_consultation",
+    "test_unauthorized_consultation_exclusion_is_rejected",
+    "test_authorized_consultation_exclusion",
+    "test_consultation_disabled_stays_zero",
+    "test_manual_price_uses_requested_fee_only_when_allowed",
+    "test_saved_room_head_cannot_zero_automatic_room",
+    "test_manual_daily_room_does_not_drop_automatic_room",
+    "test_zero_registration_fee_is_not_a_waiver_unless_authorized",
+    "test_discount_head_is_still_accepted"
+  ],
+  "test_ipd_billing_history.py": [
+    "test_summary_uses_final_bills_only_and_ignores_void",
+    "test_pending_claim_does_not_reduce_patient_payable",
+    "test_approved_claim_is_capped_at_the_bill",
+    "test_multiple_invoices_sum_bill_headers_not_line_items",
+    "test_history_sync_commits_when_open_bill_grows",
+    "test_history_sync_does_not_commit_when_charges_are_unchanged",
+    "test_filters_do_not_need_the_summary_and_reject_bad_input"
+  ],
+  "test_ipd_claim_status.py": [
+    "test_positive_amount_approves_a_pending_claim",
+    "test_zero_amount_returns_unpaid_approval_to_pending",
+    "test_zero_amount_cannot_drop_below_receipts",
+    "test_reject_pending_requires_a_reason_and_clears_cover",
+    "test_approved_claim_cannot_be_rejected_directly",
+    "test_rejected_claim_stays_rejected_until_reopened"
+  ],
+  "test_ipd_insurance_split.py": [
+    "test_estimate_and_policy_do_not_cover_when_approval_is_zero",
+    "test_rejected_claim_does_not_use_estimate_or_stored_approval",
+    "test_explicit_zero_approval",
+    "test_changing_estimate_does_not_change_confirmed_cover",
+    "test_acceptance_installments_and_full_hospital_total",
+    "test_approved_without_receipt_is_not_settled",
+    "test_approval_is_not_applied_twice_across_invoices",
+    "test_overpayment_and_duplicate_installments",
+    "test_invalid_amount_rejected_by_schema",
+    "test_add_payment_rejects_unapproved_and_over_cap"
+  ],
+  "test_module_access.py": [
+    "test_primary_role_only_until_a_grant_exists",
+    "test_grant_adds_the_other_desks_permissions",
+    "test_unknown_module_is_rejected",
+    "test_disabled_hospital_module_blocks_and_revokes_grants",
+    "test_turning_off_the_primary_desk_hides_it_without_deleting_the_account",
+    "test_empty_list_clears_extra_desks",
+    "test_primary_desk_cannot_be_revoked",
+    "test_disabling_one_desk_keeps_the_other",
+    "test_one_hospital_cannot_turn_off_another_hospitals_desk",
+    "test_cached_access_follows_a_role_change",
+    "test_departments_follow_module_and_hospital",
+    "test_other_module_profile_shows_primary_job_and_extra_desk",
+    "test_module_department_is_saved_without_changing_the_person",
+    "test_active_department_switches_without_changing_assignments",
+    "test_primary_doctor_is_limited_to_the_selected_department",
+    "test_doctor_grant_without_a_department_is_rejected",
+    "test_only_one_department_can_be_selected",
+    "test_used_refresh_token_is_rejected",
+    "test_pharmacy_path_requires_the_pharmacy_module"
+  ],
+  "test_redis_lists.py": [
+    "test_tenant_keys_do_not_collide",
+    "test_read_through_miss_then_hit",
+    "test_corrupt_cache_is_not_returned",
+    "test_redis_outage_still_returns_database_value",
+    "test_invalidation_removes_only_that_hospital",
+    "test_unknown_department_variant_is_rejected"
+  ],
+  "test_session_deadline.py": [
+    "test_refresh_keeps_the_login_deadline_and_both_tokens_end_there"
+  ]
+}

@@ -164,7 +164,7 @@ def _queue(db, request, items, raw_token, template, job_type) -> int:
             document_request_id=request.id,
         )
     except PayloadCryptoError as exc:
-        logger.exception("Document email could not be queued")
+        logger.error("Document email could not be queued (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail=_EMAIL_QUEUE_FAILURE) from exc
     return job.id
 
@@ -480,7 +480,7 @@ def queue_confirmation(db: Session, request: DocumentUploadRequest, names: list[
             document_request_id=request.id,
         )
     except PayloadCryptoError as exc:
-        logger.exception("Submission confirmation could not be queued")
+        logger.error("Submission confirmation could not be queued (%s)", type(exc).__name__)
         raise HTTPException(status_code=503, detail=_EMAIL_QUEUE_FAILURE) from exc
     return job.id
 

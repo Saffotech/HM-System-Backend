@@ -1,0 +1,1432 @@
+[
+  {
+    "api_id": "API-0026",
+    "method": "POST",
+    "path": "/auth/register",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "UserCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0026",
+    "method": "POST",
+    "path": "/auth/register",
+    "kind": "string_without_max_length",
+    "field": "password",
+    "schema": "UserCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0026",
+    "method": "POST",
+    "path": "/auth/register",
+    "kind": "number_without_bounds",
+    "field": "role_id",
+    "schema": "UserCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0024",
+    "method": "POST",
+    "path": "/auth/patient/register",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "PatientSelfRegister",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0024",
+    "method": "POST",
+    "path": "/auth/patient/register",
+    "kind": "string_without_max_length",
+    "field": "date_of_birth",
+    "schema": "PatientSelfRegister",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0018",
+    "method": "POST",
+    "path": "/auth/forgot-password",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "ForgotPasswordRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0020",
+    "method": "POST",
+    "path": "/auth/forgot-password/verify",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "ForgotPasswordVerifyRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0017",
+    "method": "POST",
+    "path": "/auth/change-password",
+    "kind": "string_without_max_length",
+    "field": "current_password",
+    "schema": "ChangePasswordRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0021",
+    "method": "POST",
+    "path": "/auth/login",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "UserLogin",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0021",
+    "method": "POST",
+    "path": "/auth/login",
+    "kind": "string_without_max_length",
+    "field": "password",
+    "schema": "UserLogin",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0025",
+    "method": "POST",
+    "path": "/auth/refresh",
+    "kind": "string_without_max_length",
+    "field": "refresh_token",
+    "schema": "RefreshTokenRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0191",
+    "method": "PUT",
+    "path": "/modules/hospital",
+    "kind": "string_without_max_length",
+    "field": "modules[].key",
+    "schema": "HospitalModuleChange",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0193",
+    "method": "PUT",
+    "path": "/modules/me/active-department",
+    "kind": "string_without_max_length",
+    "field": "module_key",
+    "schema": "ActiveDepartmentUpdate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0193",
+    "method": "PUT",
+    "path": "/modules/me/active-department",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "ActiveDepartmentUpdate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0012",
+    "method": "POST",
+    "path": "/admin/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_admin_profile_image_admin_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0012",
+    "method": "POST",
+    "path": "/admin/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0179",
+    "method": "POST",
+    "path": "/manager/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_manager_profile_image_manager_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0179",
+    "method": "POST",
+    "path": "/manager/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0382",
+    "method": "POST",
+    "path": "/roles/",
+    "kind": "string_without_max_length",
+    "field": "name",
+    "schema": "RoleCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0384",
+    "method": "POST",
+    "path": "/roles/permissions",
+    "kind": "string_without_max_length",
+    "field": "name",
+    "schema": "PermissionCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0280",
+    "method": "POST",
+    "path": "/opd/patient/preview-bill",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "PatientRegisterRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0280",
+    "method": "POST",
+    "path": "/opd/patient/preview-bill",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "PatientRegisterRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0281",
+    "method": "POST",
+    "path": "/opd/patient/register",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "PatientRegisterRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0281",
+    "method": "POST",
+    "path": "/opd/patient/register",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "PatientRegisterRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0291",
+    "method": "POST",
+    "path": "/opd/visit",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "OpdVisitCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0291",
+    "method": "POST",
+    "path": "/opd/visit",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "OpdVisitCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0291",
+    "method": "POST",
+    "path": "/opd/visit",
+    "kind": "number_without_bounds",
+    "field": "patient_id",
+    "schema": "OpdVisitCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0272",
+    "method": "POST",
+    "path": "/opd/bill/generate",
+    "kind": "number_without_bounds",
+    "field": "patient_id",
+    "schema": "GenerateBillRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0272",
+    "method": "POST",
+    "path": "/opd/bill/generate",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "GenerateBillRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0272",
+    "method": "POST",
+    "path": "/opd/bill/generate",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "GenerateBillRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0272",
+    "method": "POST",
+    "path": "/opd/bill/generate",
+    "kind": "string_without_max_length",
+    "field": "extra_items[].description",
+    "schema": "ExtraBillItem",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0272",
+    "method": "POST",
+    "path": "/opd/bill/generate",
+    "kind": "string_without_max_length",
+    "field": "payment_mode",
+    "schema": "GenerateBillRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0293",
+    "method": "POST",
+    "path": "/opd/visit/{visit_id}/pay",
+    "kind": "string_without_max_length",
+    "field": "payment_mode",
+    "schema": "CollectPayment",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0293",
+    "method": "POST",
+    "path": "/opd/visit/{visit_id}/pay",
+    "kind": "number_without_bounds",
+    "field": "paid_amount",
+    "schema": "CollectPayment",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0257",
+    "method": "POST",
+    "path": "/opd/appointments",
+    "kind": "number_without_bounds",
+    "field": "patient_id",
+    "schema": "AppointmentCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0257",
+    "method": "POST",
+    "path": "/opd/appointments",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "AppointmentCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0257",
+    "method": "POST",
+    "path": "/opd/appointments",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "AppointmentCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0257",
+    "method": "POST",
+    "path": "/opd/appointments",
+    "kind": "string_without_max_length",
+    "field": "scheduled_at",
+    "schema": "AppointmentCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0257",
+    "method": "POST",
+    "path": "/opd/appointments",
+    "kind": "string_without_max_length",
+    "field": "appointment_type",
+    "schema": "AppointmentCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0264",
+    "method": "POST",
+    "path": "/opd/beds",
+    "kind": "string_without_max_length",
+    "field": "bed_number",
+    "schema": "BedCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0264",
+    "method": "POST",
+    "path": "/opd/beds",
+    "kind": "string_without_max_length",
+    "field": "ward_name",
+    "schema": "BedCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0265",
+    "method": "POST",
+    "path": "/opd/beds/bulk",
+    "kind": "string_without_max_length",
+    "field": "ward_name",
+    "schema": "BedBulkCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0265",
+    "method": "POST",
+    "path": "/opd/beds/bulk",
+    "kind": "string_without_max_length",
+    "field": "prefix",
+    "schema": "BedBulkCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0265",
+    "method": "POST",
+    "path": "/opd/beds/bulk",
+    "kind": "number_without_bounds",
+    "field": "start_number",
+    "schema": "BedBulkCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0265",
+    "method": "POST",
+    "path": "/opd/beds/bulk",
+    "kind": "number_without_bounds",
+    "field": "count",
+    "schema": "BedBulkCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0265",
+    "method": "POST",
+    "path": "/opd/beds/bulk",
+    "kind": "number_without_bounds",
+    "field": "pad_width",
+    "schema": "BedBulkCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0311",
+    "method": "POST",
+    "path": "/patient/appointments",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "PatientBookAppointment",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0311",
+    "method": "POST",
+    "path": "/patient/appointments",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "PatientBookAppointment",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0311",
+    "method": "POST",
+    "path": "/patient/appointments",
+    "kind": "string_without_max_length",
+    "field": "scheduled_at",
+    "schema": "PatientBookAppointment",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0314",
+    "method": "POST",
+    "path": "/patient/appointments/{appointment_id}/pay",
+    "kind": "string_without_max_length",
+    "field": "payment_mode",
+    "schema": "PatientPayAppointment",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0314",
+    "method": "POST",
+    "path": "/patient/appointments/{appointment_id}/pay",
+    "kind": "number_without_bounds",
+    "field": "paid_amount",
+    "schema": "PatientPayAppointment",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0329",
+    "method": "POST",
+    "path": "/patient/reports/uploads",
+    "kind": "string_without_max_length",
+    "field": "title",
+    "schema": "Body_upload_my_report_patient_reports_uploads_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0329",
+    "method": "POST",
+    "path": "/patient/reports/uploads",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_my_report_patient_reports_uploads_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0307",
+    "method": "POST",
+    "path": "/patient/billing/opd/{visit_id}/pay",
+    "kind": "string_without_max_length",
+    "field": "payment_mode",
+    "schema": "PatientPayVisit",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0307",
+    "method": "POST",
+    "path": "/patient/billing/opd/{visit_id}/pay",
+    "kind": "number_without_bounds",
+    "field": "paid_amount",
+    "schema": "PatientPayVisit",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0302",
+    "method": "POST",
+    "path": "/opd/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_opd_billing_profile_image_opd_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0302",
+    "method": "POST",
+    "path": "/opd/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0073",
+    "method": "POST",
+    "path": "/ipd/admissions",
+    "kind": "number_without_bounds",
+    "field": "patient_id",
+    "schema": "IpdAdmitRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0073",
+    "method": "POST",
+    "path": "/ipd/admissions",
+    "kind": "number_without_bounds",
+    "field": "bed_id",
+    "schema": "IpdAdmitRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0081",
+    "method": "POST",
+    "path": "/ipd/admissions/{admission_id}/care-team",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "IpdCareTeamAddRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0081",
+    "method": "POST",
+    "path": "/ipd/admissions/{admission_id}/care-team",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "IpdCareTeamAddRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0084",
+    "method": "POST",
+    "path": "/ipd/admissions/{admission_id}/visits",
+    "kind": "number_without_bounds",
+    "field": "doctor_id",
+    "schema": "IpdDoctorVisitCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0086",
+    "method": "POST",
+    "path": "/ipd/beds/transfer",
+    "kind": "number_without_bounds",
+    "field": "new_bed_id",
+    "schema": "IpdTransferBedRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0088",
+    "method": "POST",
+    "path": "/ipd/billing/generate",
+    "kind": "number_without_bounds",
+    "field": "admission_id",
+    "schema": "IpdGenerateBillRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0088",
+    "method": "POST",
+    "path": "/ipd/billing/generate",
+    "kind": "string_without_max_length",
+    "field": "extra_items[].description",
+    "schema": "IpdBillItemIn",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0088",
+    "method": "POST",
+    "path": "/ipd/billing/generate",
+    "kind": "string_without_max_length",
+    "field": "extra_items[].item_type",
+    "schema": "IpdBillItemIn",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0088",
+    "method": "POST",
+    "path": "/ipd/billing/generate",
+    "kind": "number_without_bounds",
+    "field": "amount_received",
+    "schema": "IpdGenerateBillRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0092",
+    "method": "POST",
+    "path": "/ipd/billing/{bill_id}/pay",
+    "kind": "number_without_bounds",
+    "field": "amount",
+    "schema": "IpdCollectPaymentRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0092",
+    "method": "POST",
+    "path": "/ipd/billing/{bill_id}/pay",
+    "kind": "string_without_max_length",
+    "field": "payment_mode",
+    "schema": "IpdCollectPaymentRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0106",
+    "method": "POST",
+    "path": "/ipd/insurance/claims/{claim_id}/payments/insurance",
+    "kind": "number_without_bounds",
+    "field": "amount",
+    "schema": "IpdInsurancePaymentIn",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0107",
+    "method": "POST",
+    "path": "/ipd/insurance/claims/{claim_id}/payments/patient",
+    "kind": "number_without_bounds",
+    "field": "amount",
+    "schema": "IpdInsurancePaymentIn",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0118",
+    "method": "POST",
+    "path": "/ipd/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_ipd_profile_image_ipd_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0118",
+    "method": "POST",
+    "path": "/ipd/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0043",
+    "method": "POST",
+    "path": "/consultations/save",
+    "kind": "number_without_bounds",
+    "field": "appointment_id",
+    "schema": "SaveConsultationRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0062",
+    "method": "POST",
+    "path": "/prescriptions",
+    "kind": "string_without_max_length",
+    "field": "diagnosis",
+    "schema": "PrescriptionCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0062",
+    "method": "POST",
+    "path": "/prescriptions",
+    "kind": "string_without_max_length",
+    "field": "items[].medicine_name",
+    "schema": "PrescriptionItemCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0062",
+    "method": "POST",
+    "path": "/prescriptions",
+    "kind": "string_without_max_length",
+    "field": "items[].dosage",
+    "schema": "PrescriptionItemCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0062",
+    "method": "POST",
+    "path": "/prescriptions",
+    "kind": "string_without_max_length",
+    "field": "items[].frequency",
+    "schema": "PrescriptionItemCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0065",
+    "method": "PUT",
+    "path": "/prescriptions/{prescription_id}",
+    "kind": "string_without_max_length",
+    "field": "diagnosis",
+    "schema": "PrescriptionCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0065",
+    "method": "PUT",
+    "path": "/prescriptions/{prescription_id}",
+    "kind": "string_without_max_length",
+    "field": "items[].medicine_name",
+    "schema": "PrescriptionItemCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0065",
+    "method": "PUT",
+    "path": "/prescriptions/{prescription_id}",
+    "kind": "string_without_max_length",
+    "field": "items[].dosage",
+    "schema": "PrescriptionItemCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0065",
+    "method": "PUT",
+    "path": "/prescriptions/{prescription_id}",
+    "kind": "string_without_max_length",
+    "field": "items[].frequency",
+    "schema": "PrescriptionItemCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0120",
+    "method": "POST",
+    "path": "/lab-catalog",
+    "kind": "number_without_bounds",
+    "field": "department_id",
+    "schema": "Schemas__lab_test_schema__LabTestCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0069",
+    "method": "POST",
+    "path": "/doctor/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_doctor_profile_image_doctor_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0069",
+    "method": "POST",
+    "path": "/doctor/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0233",
+    "method": "POST",
+    "path": "/nurse/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_nurse_profile_image_nurse_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0233",
+    "method": "POST",
+    "path": "/nurse/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0209",
+    "method": "POST",
+    "path": "/nurse/medications/administer",
+    "kind": "number_without_bounds",
+    "field": "prescription_item_id",
+    "schema": "MedicationAdministrationCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0245",
+    "method": "POST",
+    "path": "/nurse/handover/{handover_id}/patients/bulk",
+    "kind": "number_without_bounds",
+    "field": "patients[].patient_id",
+    "schema": "ShiftHandoverPatientCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0235",
+    "method": "POST",
+    "path": "/admin-manager/nurse-bed-allocations",
+    "kind": "string_without_max_length",
+    "field": "shift_date",
+    "schema": "NurseShiftBedAllocationCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0236",
+    "method": "POST",
+    "path": "/admin-manager/nurse-bed-allocations/bulk",
+    "kind": "string_without_max_length",
+    "field": "shift_date",
+    "schema": "NurseShiftBedAllocationBulkCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0253",
+    "method": "POST",
+    "path": "/admin-manager/nurse-workforce/shifts",
+    "kind": "string_without_max_length",
+    "field": "start_time",
+    "schema": "NurseWorkforceShiftCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0253",
+    "method": "POST",
+    "path": "/admin-manager/nurse-workforce/shifts",
+    "kind": "string_without_max_length",
+    "field": "end_time",
+    "schema": "NurseWorkforceShiftCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0249",
+    "method": "POST",
+    "path": "/admin-manager/nurse-workforce/roster",
+    "kind": "string_without_max_length",
+    "field": "roster_date",
+    "schema": "NurseWorkforceRosterCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0249",
+    "method": "POST",
+    "path": "/admin-manager/nurse-workforce/roster",
+    "kind": "string_without_max_length",
+    "field": "status",
+    "schema": "NurseWorkforceRosterCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0341",
+    "method": "POST",
+    "path": "/pharmacy/dispense/{prescription_id}",
+    "kind": "number_without_bounds",
+    "field": "items[].prescription_item_id",
+    "schema": "DispenseItemRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0341",
+    "method": "POST",
+    "path": "/pharmacy/dispense/{prescription_id}",
+    "kind": "number_without_bounds",
+    "field": "items[].quantity_dispensed",
+    "schema": "DispenseItemRequest",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0340",
+    "method": "POST",
+    "path": "/pharmacy/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_pharmacist_profile_image_pharmacy_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0340",
+    "method": "POST",
+    "path": "/pharmacy/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0130",
+    "method": "POST",
+    "path": "/lab/orders/{order_id}/upload-file",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_lab_report_file_lab_orders__order_id__upload_file_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0141",
+    "method": "POST",
+    "path": "/lab/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_lab_technician_profile_image_lab_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0141",
+    "method": "POST",
+    "path": "/lab/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0387",
+    "method": "POST",
+    "path": "/tenants",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "TenantRegisterRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0387",
+    "method": "POST",
+    "path": "/tenants",
+    "kind": "string_without_max_length",
+    "field": "address",
+    "schema": "TenantRegisterRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0387",
+    "method": "POST",
+    "path": "/tenants",
+    "kind": "string_without_max_length",
+    "field": "admin_email",
+    "schema": "TenantRegisterRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0387",
+    "method": "POST",
+    "path": "/tenants",
+    "kind": "string_without_max_length",
+    "field": "admin_password",
+    "schema": "TenantRegisterRequest",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0143",
+    "method": "POST",
+    "path": "/crm/leads",
+    "kind": "string_without_max_length",
+    "field": "hospital_type",
+    "schema": "LeadCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0143",
+    "method": "POST",
+    "path": "/crm/leads",
+    "kind": "string_without_max_length",
+    "field": "source",
+    "schema": "LeadCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0143",
+    "method": "POST",
+    "path": "/crm/leads",
+    "kind": "string_without_max_length",
+    "field": "priority",
+    "schema": "LeadCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0149",
+    "method": "POST",
+    "path": "/crm/leads/{lead_id}/contacts",
+    "kind": "string_without_max_length",
+    "field": "method",
+    "schema": "LeadContact",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0149",
+    "method": "POST",
+    "path": "/crm/leads/{lead_id}/contacts",
+    "kind": "string_without_max_length",
+    "field": "outcome",
+    "schema": "LeadContact",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0150",
+    "method": "POST",
+    "path": "/crm/leads/{lead_id}/follow-up",
+    "kind": "string_without_max_length",
+    "field": "follow_up_date",
+    "schema": "LeadFollowUp",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0146",
+    "method": "POST",
+    "path": "/crm/leads/{lead_id}/agree",
+    "kind": "string_without_max_length",
+    "field": "plan",
+    "schema": "LeadAgree",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0146",
+    "method": "POST",
+    "path": "/crm/leads/{lead_id}/agree",
+    "kind": "string_without_max_length",
+    "field": "billing_cycle",
+    "schema": "LeadAgree",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0148",
+    "method": "POST",
+    "path": "/crm/leads/{lead_id}/close",
+    "kind": "string_without_max_length",
+    "field": "reason",
+    "schema": "LeadClose",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0380",
+    "method": "POST",
+    "path": "/platform/registrations/{lead_id}/register",
+    "kind": "string_without_max_length",
+    "field": "address",
+    "schema": "RegisterFromLead",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0380",
+    "method": "POST",
+    "path": "/platform/registrations/{lead_id}/register",
+    "kind": "string_without_max_length",
+    "field": "admin_password",
+    "schema": "RegisterFromLead",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0156",
+    "method": "PATCH",
+    "path": "/platform/legal/cases/{case_id}/checklist",
+    "kind": "number_without_bounds",
+    "field": "items[].id",
+    "schema": "ChecklistItemUpdate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0158",
+    "method": "POST",
+    "path": "/platform/legal/cases/{case_id}/documents",
+    "kind": "string_without_max_length",
+    "field": "category",
+    "schema": "Body_upload_document_platform_legal_cases__case_id__documents_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0158",
+    "method": "POST",
+    "path": "/platform/legal/cases/{case_id}/documents",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_document_platform_legal_cases__case_id__documents_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0071",
+    "method": "POST",
+    "path": "/platform/invoices/{invoice_id}/payments",
+    "kind": "number_without_bounds",
+    "field": "amount",
+    "schema": "RecordPayment",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0071",
+    "method": "POST",
+    "path": "/platform/invoices/{invoice_id}/payments",
+    "kind": "string_without_max_length",
+    "field": "method",
+    "schema": "RecordPayment",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0071",
+    "method": "POST",
+    "path": "/platform/invoices/{invoice_id}/payments",
+    "kind": "string_without_max_length",
+    "field": "paid_at",
+    "schema": "RecordPayment",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0004",
+    "method": "POST",
+    "path": "/platform/account/password",
+    "kind": "string_without_max_length",
+    "field": "current_password",
+    "schema": "AccountantPasswordChange",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0008",
+    "method": "POST",
+    "path": "/platform/account/profile/photo",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_photo_platform_account_profile_photo_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0008",
+    "method": "POST",
+    "path": "/platform/account/profile/photo",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0360",
+    "method": "POST",
+    "path": "/platform/staff",
+    "kind": "string_without_max_length",
+    "field": "email",
+    "schema": "PlatformStaffCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0347",
+    "method": "DELETE",
+    "path": "/platform/plans/{plan_id}",
+    "kind": "missing_success_content_schema",
+    "field": "",
+    "schema": "",
+    "severity": "low",
+    "note": "OpenAPI success response has no content schema."
+  },
+  {
+    "api_id": "API-0351",
+    "method": "POST",
+    "path": "/platform/admin/password",
+    "kind": "string_without_max_length",
+    "field": "current_password",
+    "schema": "PlatformAdminPasswordChange",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0355",
+    "method": "POST",
+    "path": "/platform/admin/profile/photo",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_photo_platform_admin_profile_photo_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0355",
+    "method": "POST",
+    "path": "/platform/admin/profile/photo",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0027",
+    "method": "POST",
+    "path": "/crm/account/password",
+    "kind": "string_without_max_length",
+    "field": "current_password",
+    "schema": "CrmPasswordChange",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0031",
+    "method": "POST",
+    "path": "/crm/account/profile/photo",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_photo_crm_account_profile_photo_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0031",
+    "method": "POST",
+    "path": "/crm/account/profile/photo",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0167",
+    "method": "POST",
+    "path": "/legal-finance/account/password",
+    "kind": "string_without_max_length",
+    "field": "current_password",
+    "schema": "LegalFinancePasswordChange",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0171",
+    "method": "POST",
+    "path": "/legal-finance/account/profile/photo",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_photo_legal_finance_account_profile_photo_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0171",
+    "method": "POST",
+    "path": "/legal-finance/account/profile/photo",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  },
+  {
+    "api_id": "API-0397",
+    "method": "POST",
+    "path": "/platform/document-types",
+    "kind": "string_without_max_length",
+    "field": "requirement_type",
+    "schema": "DocumentTypeCreate",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0397",
+    "method": "POST",
+    "path": "/platform/document-types",
+    "kind": "number_without_bounds",
+    "field": "display_order",
+    "schema": "DocumentTypeCreate",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0403",
+    "method": "POST",
+    "path": "/public/document-requests/uploads",
+    "kind": "number_without_bounds",
+    "field": "item_id",
+    "schema": "Body_upload_public_document_requests_uploads_post",
+    "severity": "low",
+    "note": "No numeric minimum or maximum in OpenAPI."
+  },
+  {
+    "api_id": "API-0403",
+    "method": "POST",
+    "path": "/public/document-requests/uploads",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_public_document_requests_uploads_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0369",
+    "method": "POST",
+    "path": "/receptionist/profile/image",
+    "kind": "string_without_max_length",
+    "field": "file",
+    "schema": "Body_upload_receptionist_profile_image_receptionist_profile_image_post",
+    "severity": "low",
+    "note": "OpenAPI does not declare maxLength. Confirm the Pydantic field before treating this as a defect."
+  },
+  {
+    "api_id": "API-0369",
+    "method": "POST",
+    "path": "/receptionist/profile/image",
+    "kind": "upload_handler_present",
+    "field": "",
+    "schema": "",
+    "severity": "medium",
+    "note": "An upload helper is called. Confirm whether validation checks content bytes or only the extension."
+  }
+]

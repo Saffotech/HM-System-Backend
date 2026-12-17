@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from Models.password_reset_token import PasswordResetToken
 from Models.user import User
-from hash import hash_password
+from hash import hash_password, verify_password
 
 OTP_MINUTES = 10
 GRANT_MINUTES = 10
@@ -181,6 +181,11 @@ def confirm_password_otp(db: Session, verification_token: str, password: str, co
     )
     if user is None or not user.is_active:
         raise HTTPException(status_code=400, detail=GENERIC_CODE_ERROR)
+    email = (user.email or "").strip().lower()
+    if email and password.strip().lower() == email:
+        raise HTTPException(status_code=422, detail="New password cannot be your email address.")
+    if verify_password(password, user.password):
+        raise HTTPException(status_code=422, detail="Choose a different password.")
     user.password = hash_password(password)
     user.token_version = int(user.token_version or 0) + 1
     token.used_at = now

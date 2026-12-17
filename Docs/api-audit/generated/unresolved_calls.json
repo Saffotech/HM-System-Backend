@@ -1,0 +1,44 @@
+[
+  {
+    "api_id": "API-0284",
+    "function": "get_patient",
+    "call": "opd_service.get_patient_record",
+    "file": "Services/opd_service.py",
+    "candidates": 0
+  },
+  {
+    "api_id": "API-0396",
+    "function": "list_types",
+    "call": "DocumentTypeOut.from_row",
+    "file": null,
+    "candidates": 0
+  },
+  {
+    "api_id": "API-0398",
+    "function": "read_type",
+    "call": "DocumentTypeOut.from_row",
+    "file": null,
+    "candidates": 0
+  },
+  {
+    "api_id": "API-0397",
+    "function": "create_type",
+    "call": "DocumentTypeOut.from_row",
+    "file": null,
+    "candidates": 0
+  },
+  {
+    "api_id": "API-0399",
+    "function": "update_type",
+    "call": "DocumentTypeOut.from_row",
+    "file": null,
+    "candidates": 0
+  },
+  {
+    "api_id": "API-0400",
+    "function": "update_status",
+    "call": "DocumentTypeOut.from_row",
+    "file": null,
+    "candidates": 0
+  }
+]

@@ -248,6 +248,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Hospital Management API", lifespan=lifespan)
 
 from http_errors import (  # noqa: E402
+    ServerErrorGuard,
     install_openapi,
     module_access_denied_response,
     register_exception_handlers,
@@ -268,6 +269,9 @@ async def require_path_module(request, call_next):
         return module_access_denied_response(detail)
     return await call_next(request)
 
+
+# Inside CORS and outside routing so uncaught errors still receive CORS headers.
+app.add_middleware(ServerErrorGuard)
 
 app.add_middleware(
     CORSMiddleware,

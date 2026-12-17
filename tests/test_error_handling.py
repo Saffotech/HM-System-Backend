@@ -15,6 +15,7 @@ os.environ.setdefault("DISABLE_BACKGROUND_WORKERS", "1")
 
 from http_errors import (  # noqa: E402
     APIError,
+    ServerErrorGuard,
     install_openapi,
     module_access_denied_response,
     register_exception_handlers,
@@ -25,6 +26,7 @@ from jwt_token import ALGORITHM, SECRET_KEY, decode_access_token  # noqa: E402
 def _app() -> FastAPI:
     application = FastAPI()
     register_exception_handlers(application)
+    application.add_middleware(ServerErrorGuard)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -566,3 +568,242 @@ def test_live_app_health_uploads_and_openapi():
     lead = schema["paths"]["/crm/leads"]["post"]["responses"]["409"]
     assert lead["content"]["application/json"]["schema"]["$ref"].endswith("DuplicateHospitalErrorResponse")
     assert "ErrorResponse" in schema["components"]["schemas"]
+
+
+class EchoIn(BaseModel):
+    nickname: str
+
+    @field_validator("nickname")
+    @classmethod
+    def reject_nickname(cls, value: str) -> str:
+        raise ValueError(f"bad {value}")
+
+
+class ShapeRow(BaseModel):
+    blood_group: str
+
+    @field_validator("blood_group")
+    @classmethod
+    def known_group(cls, value: str) -> str:
+        if value not in {"A+", "O+"}:
+            raise ValueError("Invalid blood group")
+        return value
+
+
+class ShapeIn(BaseModel):
+    rows: list[ShapeRow]
+    notes: dict[str, str]
+
+
+def _security_app() -> FastAPI:
+    application = _app()
+
+    @application.get("/leak-500")
+    def leak_500():
+        raise HTTPException(
+            status_code=500,
+            detail="Patient lives at 12 Lake Road and the password is secret",
+        )
+
+    @application.get("/leak-503")
+    def leak_503():
+        raise HTTPException(status_code=503, detail="mailbox user@example.com is down")
+
+    @application.get("/reviewed-503")
+    def reviewed_503():
+        raise HTTPException(
+            status_code=503,
+            detail="Document email could not be queued. Please try again later.",
+        )
+
+    @application.get("/meta-500")
+    def meta_500():
+        raise APIError(
+            500,
+            "Patient lives at 12 Lake Road",
+            meta={"note": "not-authorized", "matches": [{"kind": "lead"}]},
+        )
+
+    @application.get("/meta-400")
+    def meta_400():
+        raise APIError(
+            400,
+            "Patient not found",
+            meta={"note": "not-authorized"},
+        )
+
+    @application.get("/hidden-match")
+    def hidden_match():
+        raise APIError(
+            409,
+            "This hospital matches an existing lead or a hospital that is already registered.",
+            code="DUPLICATE_HOSPITAL",
+            meta={
+                "token": "not-authorized",
+                "matches": [
+                    {
+                        "kind": "lead",
+                        "id": None,
+                        "visibility": "hidden",
+                        "name": None,
+                        "status": None,
+                        "reasons": ["Same hospital name"],
+                        "email": "hidden@example.com",
+                    },
+                    {
+                        "kind": "hospital",
+                        "id": 3,
+                        "name": "City Hospital",
+                        "city": "Pune",
+                        "reasons": ["Same email"],
+                        "phone": "9999999999",
+                    },
+                ],
+            },
+        )
+
+    @application.post("/echo")
+    def echo(payload: EchoIn):
+        return {"ok": True}
+
+    @application.post("/shape")
+    def shape(payload: ShapeIn):
+        return {"ok": True}
+
+    return application
+
+
+@pytest.fixture()
+def secure_client():
+    return TestClient(_security_app(), raise_server_exceptions=False)
+
+
+def test_explicit_500_without_sql_keywords_is_generic(secure_client):
+    response = secure_client.get("/leak-500")
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": "Something went wrong. Please try again later.",
+        "code": "INTERNAL_SERVER_ERROR",
+        "errors": [],
+    }
+    assert "Lake Road" not in response.text
+    assert "password" not in response.text
+
+
+def test_unreviewed_503_is_generic_and_reviewed_503_is_kept(secure_client):
+    leaked = secure_client.get("/leak-503")
+    assert leaked.status_code == 503
+    assert leaked.json()["detail"] == "The service is temporarily unavailable. Please try again later."
+    assert leaked.json()["code"] == "SERVICE_UNAVAILABLE"
+    assert leaked.json()["errors"] == []
+    assert "example.com" not in leaked.text
+
+    reviewed = secure_client.get("/reviewed-503")
+    assert reviewed.status_code == 503
+    assert reviewed.json()["detail"] == "Document email could not be queued. Please try again later."
+    assert "meta" not in reviewed.json()
+
+
+def test_server_error_metadata_is_dropped(secure_client):
+    response = secure_client.get("/meta-500")
+    assert response.status_code == 500
+    assert response.json() == {
+        "detail": "Something went wrong. Please try again later.",
+        "code": "INTERNAL_SERVER_ERROR",
+        "errors": [],
+    }
+    assert "not-authorized" not in response.text
+    assert "Lake Road" not in response.text
+
+
+def test_unauthorized_4xx_metadata_is_dropped(secure_client):
+    response = secure_client.get("/meta-400")
+    assert response.status_code == 400
+    body = response.json()
+    assert body["detail"] == "Patient not found"
+    assert body["code"] == "BAD_REQUEST"
+    assert body["errors"] == []
+    assert "meta" not in body
+    assert "not-authorized" not in response.text
+
+
+def test_duplicate_hospital_metadata_is_allowlisted(secure_client):
+    response = secure_client.get("/hidden-match")
+    assert response.status_code == 409
+    body = response.json()
+    assert body["code"] == "DUPLICATE_HOSPITAL"
+    assert "token" not in body["meta"]
+    lead = body["meta"]["matches"][0]
+    hospital = body["meta"]["matches"][1]
+    assert lead == {
+        "kind": "lead",
+        "id": None,
+        "visibility": "hidden",
+        "name": None,
+        "status": None,
+        "reasons": ["Same hospital name"],
+    }
+    assert hospital["id"] == 3
+    assert hospital["city"] == "Pune"
+    assert "phone" not in hospital
+    assert "email" not in lead
+    assert "hidden@example.com" not in response.text
+
+
+@pytest.mark.parametrize("submitted", ["x", "xy", "xyz"])
+def test_short_custom_validation_values_are_not_echoed(secure_client, submitted):
+    response = secure_client.post("/echo", json={"nickname": submitted})
+    assert response.status_code == 422
+    assert submitted not in response.text
+    assert f"bad {submitted}" not in response.text
+    assert response.json()["errors"][0]["message"] == "Invalid value"
+
+
+def test_dictionary_keys_are_not_field_paths_and_schema_paths_remain(secure_client):
+    response = secure_client.post(
+        "/shape",
+        json={"rows": [{"blood_group": "nope"}], "notes": {"client-key": 1}},
+    )
+    assert response.status_code == 422
+    fields = {item["field"]: item["message"] for item in response.json()["errors"]}
+    assert fields["rows.0.blood_group"] == "Invalid blood group"
+    assert any(field == "notes.value" for field in fields)
+    assert "client-key" not in response.text
+
+
+def test_uncaught_error_has_cors_for_allowed_origin_only(secure_client, caplog):
+    import logging
+
+    caplog.set_level(logging.ERROR)
+    allowed = secure_client.get("/crash", headers={"Origin": "http://localhost:5173"})
+    assert allowed.status_code == 500
+    assert allowed.json()["code"] == "INTERNAL_SERVER_ERROR"
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert "SELECT" not in allowed.text
+    assert "SELECT" not in caplog.text
+    assert "123412341234" not in caplog.text
+
+    denied = secure_client.get("/crash", headers={"Origin": "http://evil.example"})
+    assert denied.status_code == 500
+    assert denied.headers.get("access-control-allow-origin") is None
+
+    explicit = secure_client.get(
+        "/boom",
+        params={"status_code": 401, "detail": "Could not validate credentials"},
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert explicit.status_code == 401
+    assert explicit.headers["www-authenticate"] == "Bearer"
+    assert explicit.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_application_still_registers_routes_and_openapi():
+    from main import app
+
+    assert app.title == "Hospital Management API"
+    paths = {getattr(route, "path", None) for route in app.routes}
+    assert "/health" in paths
+    assert "/crm/leads" in paths
+    schema = app.openapi()
+    assert "ErrorResponse" in schema["components"]["schemas"]
+    assert schema["paths"]["/health"]["get"]["responses"]["200"]

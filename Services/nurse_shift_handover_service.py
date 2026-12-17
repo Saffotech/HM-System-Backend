@@ -311,7 +311,7 @@ def create_handover_service(
     except Exception as e:
 
         db.rollback()
-        logger.exception("Shift handover could not be saved")
+        logger.error("Shift handover could not be saved (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
             detail="Something went wrong. Please try again later.",

@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Optional, List
 
 class UserCreate(BaseModel):
@@ -40,6 +40,25 @@ class PatientSelfRegister(BaseModel):
     emergency_contact_phone: Optional[str] = None
     emergency_contact_relation: Optional[str] = Field(None, max_length=50)
     hospital_code: str = Field(..., min_length=1, max_length=50)
+
+    @field_validator("first_name")
+    @classmethod
+    def first_name_not_blank(cls, value: str) -> str:
+        text = value.strip()
+        if not text:
+            raise ValueError("First name is required")
+        return text
+
+    @field_validator("blood_group")
+    @classmethod
+    def blood_group_is_known(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return None
+        normalized = value.strip().upper()
+        allowed = {"A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"}
+        if normalized not in allowed:
+            raise ValueError("Blood group must be one of: " + ", ".join(sorted(allowed)))
+        return normalized
 
 
 class UserLogin(BaseModel):

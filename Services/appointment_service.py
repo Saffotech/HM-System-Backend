@@ -1199,10 +1199,16 @@ def delete_appointment(db: Session, appointment_id: int) -> dict:
 
 
 def doctor_availability(db: Session, doctor_id: int, department_id: int, date_str: str) -> dict:
-    h.get_doctor_in_department(db, doctor_id, department_id)
     from datetime import datetime
 
-    day = datetime.fromisoformat(date_str).replace(tzinfo=h.IST)
+    try:
+        day = datetime.fromisoformat(date_str).replace(tzinfo=h.IST)
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid date. Use YYYY-MM-DD.",
+        ) from None
+    h.get_doctor_in_department(db, doctor_id, department_id)
     day_end = day.replace(hour=23, minute=59, second=59)
 
     config = opd_settings_svc.resolve_doctor_slot_settings(db, doctor_id)

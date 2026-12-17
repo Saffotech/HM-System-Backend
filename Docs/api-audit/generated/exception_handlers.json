@@ -1,0 +1,1424 @@
+[
+  {
+    "exception": "Exception",
+    "file": "database.py",
+    "function": "get_db",
+    "line": 20
+  },
+  {
+    "exception": "JWTError",
+    "file": "dependencies.py",
+    "function": "module_denied_detail",
+    "line": 55
+  },
+  {
+    "exception": "JWTError",
+    "file": "dependencies.py",
+    "function": "get_current_user",
+    "line": 148
+  },
+  {
+    "exception": "JWTError",
+    "file": "dependencies.py",
+    "function": "__call__",
+    "line": 260
+  },
+  {
+    "exception": "Exception",
+    "file": "http_errors.py",
+    "function": "__call__",
+    "line": 274
+  },
+  {
+    "exception": "Exception",
+    "file": "http_errors.py",
+    "function": "_try_encode",
+    "line": 811
+  },
+  {
+    "exception": "Exception",
+    "file": "http_errors.py",
+    "function": "_public_headers",
+    "line": 825
+  },
+  {
+    "exception": "Exception",
+    "file": "main.py",
+    "function": "_renewal_loop",
+    "line": 192
+  },
+  {
+    "exception": "Exception",
+    "file": "main.py",
+    "function": "_renewal_loop",
+    "line": 208
+  },
+  {
+    "exception": "Exception",
+    "file": "main.py",
+    "function": "health",
+    "line": 395
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "get_client",
+    "line": 31
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "close_client",
+    "line": 42
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "ping",
+    "line": 53
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "cache_get",
+    "line": 64
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "cache_set",
+    "line": 76
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "cache_delete",
+    "line": 88
+  },
+  {
+    "exception": "JSONDecodeError",
+    "file": "redis_client.py",
+    "function": "cache_get_json",
+    "line": 99
+  },
+  {
+    "exception": "Exception",
+    "file": "redis_client.py",
+    "function": "cache_delete_prefix",
+    "line": 118
+  },
+  {
+    "exception": "Exception",
+    "file": "_probe_slots.py",
+    "function": "",
+    "line": 19
+  },
+  {
+    "exception": "JWTError",
+    "file": "Routers/auth.py",
+    "function": "logout",
+    "line": 318
+  },
+  {
+    "exception": "JWTError",
+    "file": "Routers/auth.py",
+    "function": "refresh_tokens",
+    "line": 361
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Routers/auth.py",
+    "function": "refresh_tokens",
+    "line": 388
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Routers/opd.py",
+    "function": "generate_bill",
+    "line": 312
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Routers/roles.py",
+    "function": "assign_permissions",
+    "line": 101
+  },
+  {
+    "exception": "Exception",
+    "file": "scripts/repair_opd_visit_payments.py",
+    "function": "main",
+    "line": 26
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/accountant_profile_service.py",
+    "function": "_stored_path",
+    "line": 43
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/accountant_profile_service.py",
+    "function": "upload_photo",
+    "line": 140
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/accountant_profile_service.py",
+    "function": "upload_photo",
+    "line": 147
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/accountant_profile_service.py",
+    "function": "upload_photo",
+    "line": 154
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/accountant_profile_service.py",
+    "function": "upload_photo",
+    "line": 162
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/accountant_profile_service.py",
+    "function": "delete_photo",
+    "line": 174
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/accountant_profile_service.py",
+    "function": "delete_photo",
+    "line": 182
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/admin_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 49
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/admin_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 289
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/admin_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 299
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/admin_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 312
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/admin_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 317
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/admin_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 326
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/admin_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 346
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/admin_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 357
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "Services/admin_users_service.py",
+    "function": "update_staff",
+    "line": 468
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/appointment_service.py",
+    "function": "_resolve_status_filter",
+    "line": 391
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/appointment_service.py",
+    "function": "list_appointments",
+    "line": 962
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/appointment_service.py",
+    "function": "update_appointment",
+    "line": 1101
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/audit_helpers.py",
+    "function": "safe_log_event",
+    "line": 56
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/audit_helpers.py",
+    "function": "safe_log_event",
+    "line": 59
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/bed_service.py",
+    "function": "_commit",
+    "line": 167
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/crm_profile_service.py",
+    "function": "_stored_path",
+    "line": 39
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/crm_profile_service.py",
+    "function": "upload_photo",
+    "line": 136
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/crm_profile_service.py",
+    "function": "upload_photo",
+    "line": 143
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/crm_profile_service.py",
+    "function": "upload_photo",
+    "line": 150
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/crm_profile_service.py",
+    "function": "upload_photo",
+    "line": 158
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/crm_profile_service.py",
+    "function": "delete_photo",
+    "line": 170
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/crm_profile_service.py",
+    "function": "delete_photo",
+    "line": 178
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/department_service.py",
+    "function": "create_department",
+    "line": 201
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/department_service.py",
+    "function": "update_department",
+    "line": 305
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/doctor_appointment_service.py",
+    "function": "get_today_appointments_service",
+    "line": 74
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/doctor_appointment_service.py",
+    "function": "get_today_appointments_service",
+    "line": 123
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/doctor_appointment_service.py",
+    "function": "get_appointments_by_date_service",
+    "line": 259
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/doctor_consultation_service.py",
+    "function": "save_consultation_service",
+    "line": 225
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/doctor_consultation_service.py",
+    "function": "save_consultation_service",
+    "line": 228
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/doctor_ipd_service.py",
+    "function": "save_doctor_ipd_consultation_service",
+    "line": 258
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/doctor_ipd_service.py",
+    "function": "save_doctor_ipd_consultation_service",
+    "line": 267
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/doctor_ipd_service.py",
+    "function": "save_doctor_ipd_consultation_service",
+    "line": 270
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/doctor_lab_test_service.py",
+    "function": "_parse_doctor_lab_status",
+    "line": 59
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/doctor_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 49
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/doctor_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 315
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/doctor_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 325
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/doctor_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 335
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/doctor_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 340
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/doctor_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 347
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/doctor_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 367
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/doctor_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 377
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_patient_registration_email",
+    "line": 119
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_patient_registration_email",
+    "line": 121
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_employee_activation",
+    "line": 208
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_employee_activation",
+    "line": 210
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_employee_status_email",
+    "line": 329
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_employee_status_email",
+    "line": 331
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "_queue",
+    "line": 576
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "_queue",
+    "line": 579
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_patient_event",
+    "line": 674
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/hospital_admin_email_service.py",
+    "function": "queue_patient_event",
+    "line": 676
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/ipd_billing_service.py",
+    "function": "get_billing_bundle",
+    "line": 716
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/ipd_insurance_service.py",
+    "function": "_live_charge_subtotal",
+    "line": 146
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/ipd_insurance_service.py",
+    "function": "resolve_claim_id",
+    "line": 368
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/ipd_notification_helpers.py",
+    "function": "notify_doctor_ipd_admitted",
+    "line": 72
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/ipd_notification_helpers.py",
+    "function": "notify_nurses_ipd_bed_patient",
+    "line": 124
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/ipd_notification_helpers.py",
+    "function": "_notify_doctor_care_team",
+    "line": 177
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/ipd_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 75
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/ipd_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 259
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/ipd_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 274
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/ipd_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 291
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/ipd_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 293
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/ipd_service.py",
+    "function": "_parse_dt",
+    "line": 69
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/ipd_service.py",
+    "function": "list_admissions",
+    "line": 401
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/ipd_service.py",
+    "function": "_charge_lines_for_admission",
+    "line": 785
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/ipd_service.py",
+    "function": "_history_current_total",
+    "line": 1916
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/ipd_service.py",
+    "function": "_claim_payment_paid_at",
+    "line": 2163
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/ipd_service.py",
+    "function": "_parse_history_day",
+    "line": 2565
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/ipd_service.py",
+    "function": "_row_day",
+    "line": 2575
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_notification_helpers.py",
+    "function": "_broadcast_to_lab_techs",
+    "line": 132
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_notification_helpers.py",
+    "function": "_broadcast_to_lab_techs",
+    "line": 140
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_notification_helpers.py",
+    "function": "notify_lab_techs_order_created",
+    "line": 179
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_notification_helpers.py",
+    "function": "notify_lab_techs_order_updated",
+    "line": 223
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_notification_helpers.py",
+    "function": "notify_lab_techs_order_cancelled",
+    "line": 250
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_notification_helpers.py",
+    "function": "notify_lab_techs_catalog_price_changed",
+    "line": 285
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/lab_service.py",
+    "function": "_stored_report_path",
+    "line": 179
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/lab_service.py",
+    "function": "_parse_lab_status",
+    "line": 209
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/lab_service.py",
+    "function": "_parse_parameter_flag",
+    "line": 222
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_service.py",
+    "function": "upload_report",
+    "line": 698
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/lab_service.py",
+    "function": "upload_report_file",
+    "line": 798
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_service.py",
+    "function": "upload_report_file",
+    "line": 809
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_service.py",
+    "function": "upload_report_file",
+    "line": 832
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_service.py",
+    "function": "upload_report_file",
+    "line": 837
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_service.py",
+    "function": "upload_report_file",
+    "line": 846
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 51
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 332
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 342
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 354
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 359
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 368
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 388
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/lab_technician_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 398
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/legal_case_service.py",
+    "function": "_category_allowed",
+    "line": 756
+  },
+  {
+    "exception": "StorageError",
+    "file": "Services/legal_case_service.py",
+    "function": "download_document",
+    "line": 831
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "_stored_path",
+    "line": 43
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "upload_photo",
+    "line": 140
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "upload_photo",
+    "line": 147
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "upload_photo",
+    "line": 154
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "upload_photo",
+    "line": 162
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "delete_photo",
+    "line": 174
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/legal_finance_profile_service.py",
+    "function": "delete_photo",
+    "line": 182
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/manager_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 51
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/manager_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 318
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/manager_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 328
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/manager_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 341
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/manager_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 346
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/manager_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 355
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/manager_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 375
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/manager_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 386
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/module_access_service.py",
+    "function": "set_active_department",
+    "line": 475
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_doctor_visit_service.py",
+    "function": "_notify_doctor_visit",
+    "line": 76
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_medication_administration_service.py",
+    "function": "administer_medication_service",
+    "line": 498
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_medication_administration_service.py",
+    "function": "update_medication_administration_service",
+    "line": 561
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_nursing_notes_service.py",
+    "function": "create_note_service",
+    "line": 415
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_nursing_notes_service.py",
+    "function": "update_note_service",
+    "line": 494
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_patient_vitals_service.py",
+    "function": "create_vital_service",
+    "line": 465
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_patient_vitals_service.py",
+    "function": "update_vital_service",
+    "line": 556
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/nurse_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 49
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/nurse_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 312
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/nurse_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 322
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 332
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/nurse_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 337
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/nurse_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 344
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/nurse_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 364
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/nurse_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 374
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "Services/nurse_shift_bed_allocation_service.py",
+    "function": "_commit_allocation",
+    "line": 297
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_bed_allocation_service.py",
+    "function": "_json_safe",
+    "line": 479
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_bed_allocation_service.py",
+    "function": "_audit_allocation",
+    "line": 509
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_bed_allocation_service.py",
+    "function": "_notify_nurse_shift_change",
+    "line": 539
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/nurse_shift_bed_allocation_service.py",
+    "function": "bulk_create_allocations_service",
+    "line": 871
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_handover_service.py",
+    "function": "create_handover_service",
+    "line": 311
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_handover_service.py",
+    "function": "bulk_add_handover_patients_service",
+    "line": 476
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_handover_service.py",
+    "function": "delete_handover_patient_service",
+    "line": 568
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_shift_handover_service.py",
+    "function": "submit_handover_service",
+    "line": 705
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_workforce_service.py",
+    "function": "_notify_nurse",
+    "line": 194
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "Services/nurse_workforce_service.py",
+    "function": "create_roster_service",
+    "line": 462
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/nurse_workforce_service.py",
+    "function": "bulk_create_roster_service",
+    "line": 510
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "Services/nurse_workforce_service.py",
+    "function": "bulk_create_roster_service",
+    "line": 556
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/nurse_workforce_service.py",
+    "function": "bulk_create_roster_service",
+    "line": 569
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 51
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 323
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 333
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 346
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 351
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 360
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 380
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/opd_billing_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 391
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/opd_settings_service.py",
+    "function": "normalize_pricing",
+    "line": 140
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/opd_settings_service.py",
+    "function": "normalize_discount_refund",
+    "line": 166
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/opd_settings_service.py",
+    "function": "normalize_payment_settings",
+    "line": 281
+  },
+  {
+    "exception": "TypeError",
+    "file": "Services/opd_settings_service.py",
+    "function": "calculate_bed_days",
+    "line": 456
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/patient_reports_service.py",
+    "function": "_store_relative",
+    "line": 53
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/patient_reports_service.py",
+    "function": "upload_my_report",
+    "line": 284
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/patient_reports_service.py",
+    "function": "upload_my_report",
+    "line": 302
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/patient_reports_service.py",
+    "function": "upload_my_report",
+    "line": 307
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/patient_reports_service.py",
+    "function": "delete_my_upload",
+    "line": 366
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/patient_service.py",
+    "function": "create_patient_record",
+    "line": 110
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 51
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 321
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 331
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 344
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 349
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 358
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 378
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/pharmacist_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 389
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "_stored_path",
+    "line": 43
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "upload_photo",
+    "line": 140
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "upload_photo",
+    "line": 147
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "upload_photo",
+    "line": 154
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "upload_photo",
+    "line": 162
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "delete_photo",
+    "line": 174
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/platform_admin_profile_service.py",
+    "function": "delete_photo",
+    "line": 182
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/queue_enqueue_service.py",
+    "function": "enqueue_after_payment_if_eligible",
+    "line": 79
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/queue_helpers.py",
+    "function": "queue_status_from_query",
+    "line": 77
+  },
+  {
+    "exception": "ValueError",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "_stored_image_path",
+    "line": 51
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 323
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 333
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 345
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 350
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "upload_profile_image",
+    "line": 359
+  },
+  {
+    "exception": "HTTPException",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 379
+  },
+  {
+    "exception": "OSError",
+    "file": "Services/receptionist_profile_service.py",
+    "function": "delete_profile_image",
+    "line": 389
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/receptionist_service.py",
+    "function": "_maybe_mark_past_appointments",
+    "line": 203
+  },
+  {
+    "exception": "Exception",
+    "file": "Services/receptionist_service.py",
+    "function": "_enrich_rows_with_visits",
+    "line": 240
+  },
+  {
+    "exception": "JWTError",
+    "file": "tests/test_error_handling.py",
+    "function": "secure",
+    "line": 118
+  },
+  {
+    "exception": "ValueError",
+    "file": "tests/test_redis_lists.py",
+    "function": "test_unknown_department_variant_is_rejected",
+    "line": 86
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "client_documents/Services/document_request_service.py",
+    "function": "_queue",
+    "line": 166
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "client_documents/Services/document_request_service.py",
+    "function": "create_initial_request",
+    "line": 215
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "client_documents/Services/document_request_service.py",
+    "function": "create_resubmission",
+    "line": 288
+  },
+  {
+    "exception": "IntegrityError",
+    "file": "client_documents/Services/document_request_service.py",
+    "function": "create_additional",
+    "line": 346
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "client_documents/Services/document_request_service.py",
+    "function": "queue_confirmation",
+    "line": 482
+  },
+  {
+    "exception": "OSError",
+    "file": "client_documents/Services/document_storage_service.py",
+    "function": "private_root",
+    "line": 30
+  },
+  {
+    "exception": "OSError",
+    "file": "client_documents/Services/document_storage_service.py",
+    "function": "save_private",
+    "line": 51
+  },
+  {
+    "exception": "StorageError",
+    "file": "client_documents/Services/document_storage_service.py",
+    "function": "delete_if_exists",
+    "line": 72
+  },
+  {
+    "exception": "FileValidationError",
+    "file": "client_documents/Services/public_document_service.py",
+    "function": "stage_upload",
+    "line": 68
+  },
+  {
+    "exception": "Exception",
+    "file": "client_documents/Services/public_document_service.py",
+    "function": "submit_request",
+    "line": 171
+  },
+  {
+    "exception": "TimeoutException",
+    "file": "Email/Services/email_service.py",
+    "function": "send",
+    "line": 90
+  },
+  {
+    "exception": "HTTPError",
+    "file": "Email/Services/email_service.py",
+    "function": "send",
+    "line": 92
+  },
+  {
+    "exception": "Exception",
+    "file": "Email/Services/email_service.py",
+    "function": "_classify",
+    "line": 106
+  },
+  {
+    "exception": "PayloadCryptoError",
+    "file": "Email/Services/email_task_service.py",
+    "function": "process_email_job",
+    "line": 66
+  },
+  {
+    "exception": "Exception",
+    "file": "Email/Services/email_task_service.py",
+    "function": "process_email_job",
+    "line": 92
+  },
+  {
+    "exception": "Exception",
+    "file": "Email/Services/email_task_service.py",
+    "function": "process_email_job",
+    "line": 111
+  },
+  {
+    "exception": "Exception",
+    "file": "Email/Services/email_task_service.py",
+    "function": "_loop",
+    "line": 170
+  },
+  {
+    "exception": "Exception",
+    "file": "Email/Services/payload_crypto.py",
+    "function": "_fernet",
+    "line": 17
+  },
+  {
+    "exception": "InvalidToken",
+    "file": "Email/Services/payload_crypto.py",
+    "function": "decrypt_payload",
+    "line": 28
+  }
+]
