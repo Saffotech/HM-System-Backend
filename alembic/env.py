@@ -67,6 +67,12 @@ from Models.nurse_shift_bed_allocation import NurseShiftBedAllocation  # noqa: F
 from Models.nurse_shift_bed_allocation_history import NurseShiftBedAllocationHistory  # noqa: F401
 from Models.nurse_workforce import NurseWorkforceRoster, NurseWorkforceShift  # noqa: F401
 from Models.tenant import Tenant  # noqa: F401
+from payment_gateway.models import (  # noqa: F401
+    GatewayPaymentAttempt,
+    GatewayPaymentOrder,
+    GatewayRefund,
+    GatewayWebhookEvent,
+)
 from Models.password_reset_token import PasswordResetToken  # noqa: F401
 from Models.module_access import TenantModuleSetting, UserModuleDepartment, UserModuleGrant  # noqa: F401
 from Email.Models.email_job import EmailJob  # noqa: F401

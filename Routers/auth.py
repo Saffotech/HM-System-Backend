@@ -21,6 +21,7 @@ from jwt_token import (
     create_refresh_token,
     decode_access_token,
     decode_refresh_token,
+    new_session_expiration,
 )
 from dependencies import (
     PLATFORM_ROLES,
@@ -70,7 +71,7 @@ def _hospital_payload(user: User) -> dict | None:
         "code": user.tenant.code,
     }
 
-def _issue_token_pair(user: User, db: Session) -> dict:
+def _issue_token_pair(user: User, db: Session, *, session_exp: int) -> dict:
     permissions = _permissions_for_user(user, db)
     access_token = create_access_token(
         {
@@ -81,9 +82,12 @@ def _issue_token_pair(user: User, db: Session) -> dict:
             "tenant_id": user.tenant_id,
             "hospital": _hospital_payload(user),
             "tv": int(user.token_version or 0),
-        }
+        },
+        session_exp=session_exp,
     )
-    refresh_token = create_refresh_token(user.id, int(user.token_version or 0))
+    refresh_token = create_refresh_token(
+        user.id, int(user.token_version or 0), session_exp=session_exp
+    )
     return {
         "access_token": access_token,
         "refresh_token": refresh_token,
@@ -230,7 +234,7 @@ def login(
         user_agent=user_agent(request),
     )
 
-    return _issue_token_pair(user, db)
+    return _issue_token_pair(user, db, session_exp=new_session_expiration())
 
 
 @router.post("/logout")
@@ -331,7 +335,7 @@ def refresh_tokens(data: RefreshTokenRequest, db: Session = Depends(get_db)):
         )
         raise HTTPException(status_code=403, detail=detail)
 
-    tokens = _issue_token_pair(user, db)
+    tokens = _issue_token_pair(user, db, session_exp=payload["session_exp"])
     return {
         "access_token": tokens["access_token"],
         "refresh_token": tokens["refresh_token"],

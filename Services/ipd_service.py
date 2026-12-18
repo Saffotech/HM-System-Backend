@@ -1569,7 +1569,7 @@ def generate_bill(
     return _bill_out(db, bill)
 
 
-def _sync_open_bill_to_live_charges(db: Session, bill: IpdBill) -> None:
+def sync_open_bill_to_live_charges(db: Session, bill: IpdBill) -> None:
     """Grow an open invoice to cover charges added after it was generated.
 
     Paid amounts are kept. The total never goes down, so money already
@@ -1667,7 +1667,7 @@ def collect_payment(
         raise HTTPException(status_code=404, detail="IPD bill not found")
     if bill.status == "void":
         raise HTTPException(status_code=400, detail="Cannot pay a void bill")
-    _sync_open_bill_to_live_charges(db, bill)
+    sync_open_bill_to_live_charges(db, bill)
     if bill.balance_due <= 0:
         raise HTTPException(status_code=400, detail="Bill is already fully paid")
 

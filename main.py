@@ -238,9 +238,15 @@ finally:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    from payment_gateway.service.settlement_worker import start_settlement_worker
+
     redis_client.ping()
-    yield
-    redis_client.close_client()
+    stop_settlement_worker = start_settlement_worker()
+    try:
+        yield
+    finally:
+        stop_settlement_worker.set()
+        redis_client.close_client()
 
 
 app = FastAPI(title="Hospital Management API", lifespan=lifespan)
@@ -328,6 +334,10 @@ app.include_router(public_document_router)
 app.include_router(receptionist_router)
 app.include_router(receptionist_profile_router)
 app.include_router(receptionist_notification_router)
+from payment_gateway.routers import payment_router, webhook_router
+
+app.include_router(payment_router)
+app.include_router(webhook_router)
 
 from client_documents.Services.document_storage_service import is_blocked_public_path
 

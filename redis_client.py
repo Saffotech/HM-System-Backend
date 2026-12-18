@@ -34,6 +34,14 @@ def get_client() -> redis.Redis | None:
     return _client
 
 
+def _drop_connections(client: redis.Redis) -> None:
+    """Discard sockets left over from a refused or timed-out Redis."""
+    try:
+        client.connection_pool.disconnect()
+    except Exception:
+        logger.exception("Redis connection pool reset failed")
+
+
 def close_client() -> None:
     global _client
     if _client is not None:
@@ -50,8 +58,9 @@ def ping() -> bool:
         return False
     try:
         return bool(client.ping())
-    except Exception:
-        logger.warning("Redis ping failed")
+    except Exception as exc:
+        logger.warning("Redis ping failed: %s", exc)
+        _drop_connections(client)
         return False
 
 
@@ -61,8 +70,9 @@ def cache_get(key: str) -> str | None:
         return None
     try:
         return client.get(key)
-    except Exception:
-        logger.warning("Redis get failed key=%s", key)
+    except Exception as exc:
+        logger.warning("Redis get failed key=%s: %s", key, exc)
+        _drop_connections(client)
         return None
 
 
@@ -73,8 +83,9 @@ def cache_set(key: str, value: str, ttl_seconds: int) -> bool:
     try:
         client.set(key, value, ex=ttl_seconds)
         return True
-    except Exception:
-        logger.warning("Redis set failed key=%s", key)
+    except Exception as exc:
+        logger.warning("Redis set failed key=%s: %s", key, exc)
+        _drop_connections(client)
         return False
 
 
@@ -85,8 +96,9 @@ def cache_delete(key: str) -> bool:
     try:
         client.delete(key)
         return True
-    except Exception:
-        logger.warning("Redis delete failed key=%s", key)
+    except Exception as exc:
+        logger.warning("Redis delete failed key=%s: %s", key, exc)
+        _drop_connections(client)
         return False
 
 
@@ -115,8 +127,9 @@ def cache_delete_prefix(prefix: str) -> None:
         keys = list(client.scan_iter(match=f"{prefix}*", count=100))
         if keys:
             client.delete(*keys)
-    except Exception:
-        logger.warning("Redis prefix delete failed prefix=%s", prefix)
+    except Exception as exc:
+        logger.warning("Redis prefix delete failed prefix=%s: %s", prefix, exc)
+        _drop_connections(client)
 
 
 def read_through(key: str, ttl_seconds: int, load, valid) -> Any:
