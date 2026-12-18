@@ -70,6 +70,11 @@ def list_audit_logs(
     limit: int = 20,
 ) -> dict:
     q = db.query(AuditLog)
+    tenant_id = db.info.get("tenant_id")
+    if tenant_id:
+        q = q.filter(AuditLog.tenant_id == tenant_id)
+    elif not db.info.get("platform_user"):
+        q = q.filter(AuditLog.id == -1)
 
     if search:
         term = f"%{search.strip()}%"

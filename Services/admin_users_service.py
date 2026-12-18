@@ -529,10 +529,9 @@ def delete_staff(db: Session, user_id: int, actor: User) -> dict:
 
         invalidate_doctor_directory(user.tenant_id, department_id)
 
-    refreshed = _get_staff_or_404(db, user_id)
     notify_staff_admin_update_if_inbox(
         db,
-        staff_user=refreshed,
+        staff_user=user,
         title="Account Removed",
         message="Your account was removed by an administrator.",
         admin_user=actor,
