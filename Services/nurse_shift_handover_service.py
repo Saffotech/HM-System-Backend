@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 
@@ -30,6 +31,8 @@ from Schemas.nurse_shift_handover_schema import (
     ShiftHandoverCreate,
     ShiftHandoverPatientsBulkCreate,
 )
+
+logger = logging.getLogger(__name__)
 
 # ==========================================================
 # HELPERS
@@ -308,11 +311,11 @@ def create_handover_service(
     except Exception as e:
 
         db.rollback()
-        print("HANDOVER ERROR:", repr(e))
+        logger.error("Shift handover could not be saved (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
-            detail=str(e)
-        )
+            detail="Something went wrong. Please try again later.",
+        ) from e
 
     return handover
 

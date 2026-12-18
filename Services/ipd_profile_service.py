@@ -251,6 +251,8 @@ def upload_profile_image(db: Session, current_user: User, file: UploadFile) -> d
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
     if size > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="File size exceeds 5 MB")
+    from Services.image_content import assert_image_matches_extension
+    assert_image_matches_extension(file, extension)
 
     old_path = None
     if profile.profile_image:

@@ -247,6 +247,15 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Hospital Management API", lifespan=lifespan)
 
+from http_errors import (  # noqa: E402
+    ServerErrorGuard,
+    install_openapi,
+    module_access_denied_response,
+    register_exception_handlers,
+)
+
+register_exception_handlers(app)
+
 @app.middleware("http")
 async def require_path_module(request, call_next):
     from dependencies import module_denied_detail
@@ -257,9 +266,12 @@ async def require_path_module(request, call_next):
     finally:
         db.close()
     if detail:
-        return JSONResponse(status_code=403, content={"detail": detail})
+        return module_access_denied_response(detail)
     return await call_next(request)
 
+
+# Inside CORS and outside routing so uncaught errors still receive CORS headers.
+app.add_middleware(ServerErrorGuard)
 
 app.add_middleware(
     CORSMiddleware,
@@ -368,6 +380,9 @@ if os.getenv("DISABLE_BACKGROUND_WORKERS", "").lower() not in ("1", "true", "yes
 @app.get("/")
 def home():
     return {"message": "Hospital api running.."}
+
+
+install_openapi(app)
 
 
 @app.get("/health")

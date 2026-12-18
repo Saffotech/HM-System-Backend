@@ -1,0 +1,25 @@
+module,api_id,method,endpoint,scenario,http_status,error_code,field,display_message,frontend_action,verification,backend_source
+shared,,*,secured routes,Missing bearer,401,UNAUTHORIZED,,detail string,Do not refresh when no token was sent. Show detail.,runtime verified,tests/test_error_handling.py test_missing_token
+shared,,*,secured routes,Bad or expired access token,401,UNAUTHORIZED,,Could not validate credentials,Refresh once for GET HEAD OPTIONS. Do not replay writes.,runtime verified,tests/test_error_handling.py test_invalid_and_expired_tokens
+shared,,*,validated bodies,One field validation error,422,VALIDATION_ERROR,field from errors[],errors[].message,Show under the field when wired. Toast detail.,runtime verified,tests/test_error_handling.py test_single_and_multiple_validation_errors
+shared,,*,validated bodies,Several field errors,422,VALIDATION_ERROR,each errors[].field,Request validation failed plus each field message,Map every errors item. Do not keep only the first.,runtime verified,tests/test_error_handling.py
+shared,,*,JSON bodies,Malformed JSON,422,VALIDATION_ERROR,body,Request body is not valid JSON,Show as a form-level message.,runtime verified,tests/test_error_handling.py
+shared,,*,RBAC or module middleware,Permission or module denial,403,PERMISSION_DENIED,,Existing sentence including Module access denied: opd,Stay signed in. Keep sentence matching in httpSessionPolicy.js.,runtime verified,tests/test_error_handling.py test_middleware_module_denial_shape
+shared,,*,any,Unknown path,404,NOT_FOUND,,detail string,Toast detail.,runtime verified,tests/test_error_handling.py
+shared,,*,any,Wrong method,405,METHOD_NOT_ALLOWED,,detail string,Toast detail.,runtime verified,tests/test_error_handling.py
+shared,,*,string HTTPException conflicts,String conflict,409,CONFLICT,,existing detail string,Toast detail. Do not refresh.,source verified,http_errors.py _STATUS_CODES
+shared,CRM lead create,POST,/crm leads create,Duplicate hospital,409,DUPLICATE_HOSPITAL,,This hospital matches an existing lead or a hospital that is already registered.,Open dialog from meta.matches. Also accept legacy detail.matches.,runtime verified,Services/lead_service.py and test_duplicate_hospital_meta_matches
+shared,,*,rate limited routes,Too many requests,429,RATE_LIMIT_EXCEEDED,,detail string,Honor Retry-After. Do not logout.,runtime verified,tests/test_error_handling.py test_retry_after_is_preserved
+shared,,*,any,Uncaught exception,500,INTERNAL_SERVER_ERROR,,Something went wrong. Please try again later.,Show that sentence only.,runtime verified,tests/test_error_handling.py test_unexpected_exception_is_generic
+auth,,POST,/auth/login,Wrong email or password,401,UNAUTHORIZED,,Invalid email or password,Stay on the login form. No refresh.,source verified,Routers/auth.py
+auth,,POST,/auth/refresh,Invalid refresh token,401,UNAUTHORIZED,,Session expired. Please sign in again.,End session. Do not refresh again.,source verified,client.js refresh branch plus handler
+auth,,POST,/auth/logout,Logout rejected,401,UNAUTHORIZED,,Session expired. Please sign in again.,End local session. No second refresh.,source verified,client.js
+auth,,POST,/auth/change-password,Wrong current password,401,UNAUTHORIZED,current_password,Current password is incorrect,Stay on the form. No refresh and no logout.,source verified,Services/auth_service.py line 117
+auth,,POST,/auth/patient/register,Invalid blood group,422,VALIDATION_ERROR,blood_group,Invalid blood group,Field message. Toast only if the form is not wired.,runtime verified,tests/test_error_handling.py
+auth,,POST,/auth/register and patient register,Duplicate email,409,CONFLICT,email,Email already registered,Toast the sentence.,source verified,Services/auth_service.py
+patients,,POST,patient create,Duplicate Aadhaar,409,CONFLICT,aadhaar,A patient with this Aadhaar already exists.,Toast the sentence. UHID is not included.,source verified,Services/patient_service.py
+documents,,POST,/public/document-requests/uploads,Empty bearer,401,UNAUTHORIZED,,Upload token required,Public page only. anonymous true skips staff refresh.,source verified,client_documents/dependencies.py
+documents,,POST,/public/document-requests/uploads,Unknown upload token,401,UNAUTHORIZED,,Invalid upload link,Public page only.,source verified,document_request_service.py load_public
+documents,,POST,/public/document-requests/uploads,Documents disabled,503,SERVICE_UNAVAILABLE,,Client document requests are disabled.,Show the sentence.,source verified,http_errors.py allowlist and dependencies.py
+documents,,POST,/public/document-requests/uploads,Disallowed file type,422,VALIDATION_ERROR,file,This file type is not allowed.,Show on the file control. Do not replay.,source verified,public_document_service.py
+billing,,POST,payment collection,Session expired during POST,401,RETRY_SKIPPED,,Your session was renewed. Submit this action again.,Do not auto-post. User rechecks the bill balance first.,source verified,recommended client.js behavior

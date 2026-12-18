@@ -2,6 +2,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
+
+from http_errors import APIError
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -194,12 +196,11 @@ def create_lead(db: Session, data: LeadCreate, actor: User) -> LeadDetail:
     _assert_platform_staff(actor)
     matches = _find_duplicates(db, data, actor)
     if matches and not data.allow_duplicate:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "message": "This hospital matches an existing lead or a hospital that is already registered.",
-                "matches": matches,
-            },
+        raise APIError(
+            409,
+            "This hospital matches an existing lead or a hospital that is already registered.",
+            code="DUPLICATE_HOSPITAL",
+            meta={"matches": matches},
         )
 
     lead = Lead(

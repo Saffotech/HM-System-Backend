@@ -1,5 +1,6 @@
 from fastapi import HTTPException
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from Models.department import Department
 from Models.role import Role
@@ -12,6 +13,17 @@ from Services.admin_users_service import _PROFILE_CREATE
 from Services.employee_id_service import ensure_employee_id
 from Services.lab_department_helpers import validate_lab_tech_department_id
 from Services.role_policy import assert_can_assign_role, caller_role_name
+
+
+def _email_unique_violation(exc: IntegrityError) -> bool:
+    """True only for the users.email unique constraint, not other integrity failures."""
+    orig = getattr(exc, "orig", None)
+    diag = getattr(orig, "diag", None)
+    name = (getattr(diag, "constraint_name", None) or "") if diag is not None else ""
+    if name:
+        return "email" in name.lower()
+    text = str(orig or "")
+    return "users.email" in text
 
 
 def _patient_role(db: Session) -> Role:
@@ -61,23 +73,29 @@ def register_patient_account(db: Session, data: PatientSelfRegister) -> dict:
         gender=data.gender,
         date_of_birth=data.date_of_birth,
     )
-    db.add(user)
-    db.flush()
+    try:
+        db.add(user)
+        db.flush()
 
-    db.info["tenant_id"] = hospital.id
-    from Services.patient_service import create_patient_record
+        db.info["tenant_id"] = hospital.id
+        from Services.patient_service import create_patient_record
 
-    patient = create_patient_record(
-        db,
-        data.model_copy(update={"phone": phone[-15:], "email": email}),
-        user.id,
-        registration_source="OPD",
-        require_aadhaar=True,
-        commit=False,
-    )
-    patient.user_id = user.id
-    user.username = patient.patient_uid
-    db.commit()
+        patient = create_patient_record(
+            db,
+            data.model_copy(update={"phone": phone[-15:], "email": email}),
+            user.id,
+            registration_source="OPD",
+            require_aadhaar=True,
+            commit=False,
+        )
+        patient.user_id = user.id
+        user.username = patient.patient_uid
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if not _email_unique_violation(exc):
+            raise
+        raise HTTPException(status_code=409, detail="Email already registered") from None
     db.refresh(patient)
     return {
         "message": "Patient account created",

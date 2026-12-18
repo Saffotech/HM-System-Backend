@@ -76,7 +76,7 @@ def _ensure_aadhaar_unique(db: Session, aadhaar: str) -> None:
     if existing:
         raise HTTPException(
             status_code=409,
-            detail=f"Patient with this Aadhaar already exists. UID: {existing.patient_uid}",
+            detail="A patient with this Aadhaar already exists.",
         )
 
 

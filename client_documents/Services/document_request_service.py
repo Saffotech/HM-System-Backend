@@ -1,5 +1,6 @@
 """Document request orchestration. Email transport stays in Email/."""
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -8,6 +9,9 @@ from sqlalchemy.orm import Session
 
 from Email.Services.email_job_service import cancel_job, queue_job
 from Email.Services.payload_crypto import PayloadCryptoError
+
+logger = logging.getLogger(__name__)
+_EMAIL_QUEUE_FAILURE = "Document email could not be queued. Please try again later."
 from Models.lead import Lead
 from Models.legal_case import LegalCase, LegalDocument
 from Models.user import User
@@ -160,7 +164,8 @@ def _queue(db, request, items, raw_token, template, job_type) -> int:
             document_request_id=request.id,
         )
     except PayloadCryptoError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.error("Document email could not be queued (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail=_EMAIL_QUEUE_FAILURE) from exc
     return job.id
 
 
@@ -475,7 +480,8 @@ def queue_confirmation(db: Session, request: DocumentUploadRequest, names: list[
             document_request_id=request.id,
         )
     except PayloadCryptoError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.error("Submission confirmation could not be queued (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail=_EMAIL_QUEUE_FAILURE) from exc
     return job.id
 
 
